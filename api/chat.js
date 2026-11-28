@@ -17,8 +17,8 @@ module.exports = async function handler(req, res) {
   });
 
   const options = {
-    hostname: '://googleapis.com',
-    path: /v1beta/models/gemini-3-flash-preview:generateContent?key=${encodeURIComponent(apiKey.trim())},
+    hostname: 'generativelanguage.googleapis.com',
+    path: `/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey.trim())}`,
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -35,11 +35,12 @@ module.exports = async function handler(req, res) {
           const data = JSON.parse(body);
           if (response.statusCode !== 200) {
             res.status(response.statusCode).json({
-              error: data.error?.message || Error HTTP ${response.statusCode}
+              error: data.error?.message || `Error HTTP ${response.statusCode}`
             });
             return resolve();
           }
-         const reply = (data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts && data.candidates[0].content.parts[0] && data.candidates[0].content.parts[0].text) || 'Maaf, tidak ada jawaban.';
+
+          const reply = data.candidates?.[0]?.content?.parts?.[0]?.text || 'Maaf, tidak ada jawaban.';
           res.status(200).json({ reply });
           resolve();
         } catch (err) {
@@ -49,7 +50,7 @@ module.exports = async function handler(req, res) {
       });
     });
 
-    request.setTimeout(25000, () => {
+    request.setTimeout(9000, () => {
       request.destroy();
       res.status(504).json({ error: 'Server AI terlalu lama merespons, coba ulangi.' });
       resolve();
