@@ -28,7 +28,7 @@ module.exports = async function handler(req, res) {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
-  const { text } = req.body || {};
+  const { text, history } = req.body || {};
   const apiKey = process.env.GEMINI_API_KEY;
 
   if (!apiKey) {
@@ -38,7 +38,6 @@ module.exports = async function handler(req, res) {
   const host = ['generativelanguage', 'googleapis', 'com'].join('.');
   const cleanKey = encodeURIComponent(apiKey.trim());
 
-  // 1. Ambil hanya model teks standar (kecualikan image, audio, tts, embedding, robotics)
   let candidateModels = ['gemini-3.8-flash', 'gemini-3.8-pro', 'gemini-3.0-flash', 'gemini-2.0-flash'];
   try {
     const listRes = await httpsRequest({
@@ -63,16 +62,21 @@ module.exports = async function handler(req, res) {
         );
 
       if (textModels.length > 0) {
-        // Urutkan agar model flash terbaru dicoba lebih dulu
         textModels.sort((a, b) => b.localeCompare(a));
         candidateModels = textModels;
       }
     }
   } catch (e) {}
 
-  const payload = JSON.stringify({
-    contents: [{ parts: [{ text: text || 'Halo' }] }]
-  });
+  // Susun riwayat obrolan jika tersedia
+  const contents = Array.isArray(history) && history.length > 0
+    ? history.map(item => ({
+        role: item.role === 'ai' ? 'model' : 'user',
+        parts: [{ text: item.text || '' }]
+      }))
+    : [{ role: 'user', parts: [{ text: text || 'Halo' }] }];
+
+  const payload = JSON.stringify({ contents });
 
   let lastError = 'Server AI sedang sibuk.';
 
@@ -91,7 +95,6 @@ module.exports = async function handler(req, res) {
       if (statusCode === 200) {
         const candidate = Array.isArray(data.candidates) ? data.candidates.at(0) : null;
         const parts = Array.isArray(candidate?.content?.parts) ? candidate.content.parts : [];
-        // Gabungkan semua bagian teks (lewati bagian 'thought' internal jika ada)
         const replyText = parts
           .filter(p => typeof p.text === 'string' && !p.thought)
           .map(p => p.text)
@@ -101,7 +104,6 @@ module.exports = async function handler(req, res) {
         if (replyText) {
           return res.status(200).json({ reply: replyText });
         }
-        // Jika model ini tidak mengembalikan teks, lanjut coba model berikutnya
         lastError = `Model ${model} tidak mengembalikan teks.`;
         continue;
       }
