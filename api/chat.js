@@ -13,7 +13,7 @@ function httpsRequest(options, payload = null) {
         }
       });
     });
-    req.setTimeout(8000, () => {
+    req.setTimeout(8500, () => {
       req.destroy();
       reject(new Error('TIMEOUT'));
     });
@@ -38,7 +38,8 @@ module.exports = async function handler(req, res) {
   const host = ['generativelanguage', 'googleapis', 'com'].join('.');
   const cleanKey = encodeURIComponent(apiKey.trim());
 
-  let candidateModels = ['gemini-3.8-flash', 'gemini-4-hydrogen'];
+  // 1. Ambil hanya model teks standar (kecualikan image, audio, tts, embedding, robotics)
+  let candidateModels = ['gemini-3.8-flash', 'gemini-3.8-pro', 'gemini-3.0-flash', 'gemini-2.0-flash'];
   try {
     const listRes = await httpsRequest({
       hostname: host,
@@ -47,14 +48,24 @@ module.exports = async function handler(req, res) {
     });
 
     if (listRes.statusCode === 200 && Array.isArray(listRes.data.models)) {
-      const validModels = listRes.data.models
+      const textModels = listRes.data.models
         .filter(m => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
         .map(m => m.name.replace('models/', ''))
-        .filter(name => name.includes('flash') || name.includes('hydrogen') || name.includes('gemini'));
+        .filter(name =>
+          name.startsWith('gemini-') &&
+          !name.includes('image') &&
+          !name.includes('audio') &&
+          !name.includes('tts') &&
+          !name.includes('embedding') &&
+          !name.includes('robotics') &&
+          !name.includes('vision') &&
+          !name.includes('computer')
+        );
 
-      if (validModels.length > 0) {
-        validModels.sort((a, b) => (a.includes('lite') ? -1 : 1));
-        candidateModels = validModels;
+      if (textModels.length > 0) {
+        // Urutkan agar model flash terbaru dicoba lebih dulu
+        textModels.sort((a, b) => b.localeCompare(a));
+        candidateModels = textModels;
       }
     }
   } catch (e) {}
@@ -65,7 +76,7 @@ module.exports = async function handler(req, res) {
 
   let lastError = 'Server AI sedang sibuk.';
 
-  for (const model of candidateModels.slice(0, 5)) {
+  for (const model of candidateModels.slice(0, 6)) {
     try {
       const { statusCode, data } = await httpsRequest({
         hostname: host,
@@ -78,10 +89,21 @@ module.exports = async function handler(req, res) {
       }, payload);
 
       if (statusCode === 200) {
-        const firstCandidate = Array.isArray(data.candidates) ? data.candidates.at(0) : null;
-        const firstPart = Array.isArray(firstCandidate?.content?.parts) ? firstCandidate.content.parts.at(0) : null;
-        const reply = firstPart?.text || 'Maaf, tidak ada jawaban.';
-        return res.status(200).json({ reply });
+        const candidate = Array.isArray(data.candidates) ? data.candidates.at(0) : null;
+        const parts = Array.isArray(candidate?.content?.parts) ? candidate.content.parts : [];
+        // Gabungkan semua bagian teks (lewati bagian 'thought' internal jika ada)
+        const replyText = parts
+          .filter(p => typeof p.text === 'string' && !p.thought)
+          .map(p => p.text)
+          .join('\n')
+          .trim();
+
+        if (replyText) {
+          return res.status(200).json({ reply: replyText });
+        }
+        // Jika model ini tidak mengembalikan teks, lanjut coba model berikutnya
+        lastError = `Model ${model} tidak mengembalikan teks.`;
+        continue;
       }
 
       lastError = data.error?.message || `Error HTTP ${statusCode}`;
