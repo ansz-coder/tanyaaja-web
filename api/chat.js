@@ -3,7 +3,7 @@ const https = require('https');
 function callGemini(model, payload, apiKey) {
   return new Promise((resolve, reject) => {
     const options = {
-      hostname: 'generativelanguage.googleapis.com',
+      hostname: '://googleapis.com',
       path: `/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey.trim())}`,
       method: 'POST',
       headers: {
@@ -52,8 +52,8 @@ module.exports = async function handler(req, res) {
     contents: [{ parts: [{ text: text || 'Halo' }] }]
   });
 
-  // Daftar urutan model: mencoba yang utama dulu, lalu cadangan jika sibuk
-  const models = ['gemini-3.8-flash', 'gemini-4-hydrogen', 'gemini-3.8-flash-lite'];
+  // Daftar model resmi yang aktif saat ini
+  const models = ['gemini-3.8-flash', 'gemini-4-hydrogen'];
   let lastError = 'Server AI sedang sibuk.';
 
   for (const model of models) {
@@ -61,13 +61,15 @@ module.exports = async function handler(req, res) {
       const { statusCode, data } = await callGemini(model, payload, apiKey);
 
       if (statusCode === 200) {
-        const reply = data.candidates?.[0]?.content?.parts?.[0]?.text || 'Maaf, tidak ada jawaban.';
+        const candidate = data.candidates && data.candidates;
+        const part = candidate && candidate.content && candidate.content.parts && candidate.content.parts;
+        const reply = (part && part.text) || 'Maaf, tidak ada jawaban.';
         return res.status(200).json({ reply });
       }
 
       lastError = data.error?.message || `Error HTTP ${statusCode}`;
-      // Jika bukan error sibuk/limit (503/429), hentikan percobaan
-      if (statusCode !== 503 && statusCode !== 429) {
+      // Hentikan hanya jika API Key salah/tidak valid (400/401/403)
+      if (statusCode === 400 || statusCode === 401 || statusCode === 403) {
         break;
       }
     } catch (err) {
