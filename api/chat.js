@@ -38,7 +38,6 @@ module.exports = async function handler(req, res) {
   const host = ['generativelanguage', 'googleapis', 'com'].join('.');
   const cleanKey = encodeURIComponent(apiKey.trim());
 
-  // 1. Ambil daftar model aktif yang mendukung generateContent di akun Anda
   let candidateModels = ['gemini-3.8-flash', 'gemini-4-hydrogen'];
   try {
     const listRes = await httpsRequest({
@@ -54,14 +53,11 @@ module.exports = async function handler(req, res) {
         .filter(name => name.includes('flash') || name.includes('hydrogen') || name.includes('gemini'));
 
       if (validModels.length > 0) {
-        // Prioritaskan model lite / cepat terlebih dahulu agar tidak antre di model yang penuh
         validModels.sort((a, b) => (a.includes('lite') ? -1 : 1));
         candidateModels = validModels;
       }
     }
-  } catch (e) {
-    // Jika gagal ambil daftar, gunakan daftar cadangan
-  }
+  } catch (e) {}
 
   const payload = JSON.stringify({
     contents: [{ parts: [{ text: text || 'Halo' }] }]
@@ -69,7 +65,6 @@ module.exports = async function handler(req, res) {
 
   let lastError = 'Server AI sedang sibuk.';
 
-  // 2. Coba model satu per satu sampai berhasil
   for (const model of candidateModels.slice(0, 5)) {
     try {
       const { statusCode, data } = await httpsRequest({
@@ -83,9 +78,9 @@ module.exports = async function handler(req, res) {
       }, payload);
 
       if (statusCode === 200) {
-        const candidate = data.candidates && data.candidates[0];
-        const part = candidate && candidate.content && candidate.content.parts && candidate.content.parts[0];
-        const reply = (part && part.text) || 'Maaf, tidak ada jawaban.';
+        const firstCandidate = Array.isArray(data.candidates) ? data.candidates.at(0) : null;
+        const firstPart = Array.isArray(firstCandidate?.content?.parts) ? firstCandidate.content.parts.at(0) : null;
+        const reply = firstPart?.text || 'Maaf, tidak ada jawaban.';
         return res.status(200).json({ reply });
       }
 
