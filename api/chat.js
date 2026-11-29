@@ -1,226 +1,233 @@
-// ============================================
-// CHAT AI — TEKS + GAMBAR + VIDEO
-// ============================================
+const https = require('https');
 
-const chatForm = document.getElementById("chatForm");
-const messageInput = document.getElementById("messageInput");
-const chatMessages = document.getElementById("chatMessages");
-const sendButton = document.getElementById("sendButton");
-const attachButton = document.getElementById("attachButton");
-const mediaInput = document.getElementById("mediaInput");
+function httpsRequest(options, payload = null) {
+  return new Promise((resolve, reject) => {
+    const req = https.request(options, (res) => {
+      let body = '';
 
-let selectedFiles = [];
-let chatHistory = [];
+      res.on('data', (chunk) => {
+        body += chunk;
+      });
 
-if (chatForm && messageInput && chatMessages) {
-
-  // ====== TOMBOL TAMBAH MEDIA ======
-  if (attachButton && mediaInput) {
-    attachButton.addEventListener("click", () => {
-      mediaInput.click();
+      res.on('end', () => {
+        try {
+          resolve({
+            statusCode: res.statusCode,
+            data: JSON.parse(body)
+          });
+        } catch (err) {
+          reject(new Error('Format respons tidak valid'));
+        }
+      });
     });
 
-    mediaInput.addEventListener("change", () => {
-      selectedFiles = Array.from(mediaInput.files);
-      renderMediaPreview();
+    req.setTimeout(30000, () => {
+      req.destroy();
+      reject(new Error('TIMEOUT'));
+    });
+
+    req.on('error', reject);
+
+    if (payload) req.write(payload);
+    req.end();
+  });
+}
+
+module.exports = async function handler(req, res) {
+  if (req.method !== 'POST') {
+    return res.status(405).json({ error: 'Method not allowed' });
+  }
+
+  const { text, history, media } = req.body || {};
+  const apiKey = process.env.GEMINI_API_KEY;
+
+  if (!apiKey) {
+    return res.status(500).json({
+      error: 'GEMINI_API_KEY belum dipasang di Vercel'
     });
   }
 
-  // ====== KIRIM PESAN ======
-  chatForm.addEventListener("submit", async (event) => {
-    event.preventDefault();
+  const host = ['generativelanguage', 'googleapis', 'com'].join('.');
+  const cleanKey = encodeURIComponent(apiKey.trim());
 
-    const text = messageInput.value.trim();
+  let candidateModels = [
+    'gemini-2.5-flash',
+    'gemini-2.0-flash',
+    'gemini-1.5-flash',
+    'gemini-1.5-pro'
+  ];
 
-    if (!text && selectedFiles.length === 0) return;
+  try {
+    const listRes = await httpsRequest({
+      hostname: host,
+      path: `/v1beta/models?key=${cleanKey}`,
+      method: 'GET'
+    });
 
-    // Tampilkan pesan user + preview media
-    addUserMessage(text, selectedFiles);
+    if (
+      listRes.statusCode === 200 &&
+      Array.isArray(listRes.data.models)
+    ) {
+      const availableModels = listRes.data.models
+        .filter(
+          (model) =>
+            Array.isArray(model.supportedGenerationMethods) &&
+            model.supportedGenerationMethods.includes('generateContent')
+        )
+        .map((model) => model.name.replace('models/', ''))
+        .filter(
+          (name) =>
+            name.startsWith('gemini-') &&
+            !name.includes('image') &&
+            !name.includes('audio') &&
+            !name.includes('tts') &&
+            !name.includes('embedding') &&
+            !name.includes('robotics') &&
+            !name.includes('vision') &&
+            !name.includes('computer')
+        );
 
-    // Ubah file menjadi base64
-    const media = [];
-
-    for (const file of selectedFiles) {
-      try {
-        const base64 = await fileToBase64(file);
-
-        media.push({
-          name: file.name,
-          mimeType: file.type,
-          data: base64
-        });
-
-      } catch (error) {
-        console.error("Gagal membaca file:", error);
+      if (availableModels.length > 0) {
+        candidateModels = availableModels;
       }
     }
+  } catch (error) {
+    // Jika gagal mengambil daftar model, pakai daftar default
+  }
 
-    // Simpan ke riwayat
-    chatHistory.push({
-      role: "user",
-      text: text,
-      media: media
-    });
+  // ====== SUSUN RIWAYAT + MEDIA ======
+  const contents = [];
 
-    // Reset form
-    messageInput.value = "";
-    selectedFiles = [];
-    mediaInput.value = "";
-    renderMediaPreview();
+  if (Array.isArray(history) && history.length > 0) {
+    history.forEach((item) => {
+      const parts = [];
 
-    // Loading AI
-    const loadingMessage = addAiMessage("Sedang mengetik...");
+      if (item.text) {
+        parts.push({ text: item.text });
+      }
 
-    if (sendButton) sendButton.disabled = true;
+      // Media hanya dikirim untuk pesan user terakhir,
+      // agar payload tidak terlalu besar
+      if (
+        item.role === 'user' &&
+        Array.isArray(item.media) &&
+        item.media.length > 0
+      ) {
+        item.media.forEach((file) => {
+          if (file.data && file.mimeType) {
+            parts.push({
+              inlineData: {
+                mimeType: file.mimeType,
+                data: file.data
+              }
+            });
+          }
+        });
+      }
 
-    try {
-      const response = await fetch("/api/chat", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({
-          text: text,
-          history: chatHistory,
-          media: media
-        })
-      });
-
-      const data = await response.json();
-
-      const reply = data.reply || data.error || "Maaf, AI tidak dapat menjawab saat ini.";
-
-      loadingMessage.querySelector(".message-text").textContent = reply;
-
-      chatHistory.push({
-        role: "ai",
-        text: reply
-      });
-
-    } catch (error) {
-      console.error(error);
-
-      loadingMessage.querySelector(".message-text").textContent =
-        "Terjadi kesalahan saat menghubungi AI.";
-    } finally {
-      if (sendButton) sendButton.disabled = false;
-      chatMessages.scrollTop = chatMessages.scrollHeight;
-    }
-  });
-
-  // ====== FILE KE BASE64 ======
-  function fileToBase64(file) {
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-
-      reader.onload = () => {
-        const result = reader.result;
-
-        // result = "data:image/jpeg;base64,XXXX"
-        const base64 = result.split(",")[1];
-
-        resolve(base64);
-      };
-
-      reader.onerror = reject;
-      reader.readAsDataURL(file);
+      if (parts.length > 0) {
+        contents.push({
+          role: item.role === 'ai' ? 'model' : 'user',
+          parts
+        });
+      }
     });
   }
 
-  // ====== PESAN USER ======
-  function addUserMessage(text, files = []) {
-    const wrapper = document.createElement("div");
-    wrapper.className = "message user";
-
-    const bubble = document.createElement("div");
-    bubble.className = "bubble";
+  // Jika belum ada history, buat pesan baru
+  if (contents.length === 0) {
+    const parts = [];
 
     if (text) {
-      const textElement = document.createElement("div");
-      textElement.className = "message-text";
-      textElement.textContent = text;
-      bubble.appendChild(textElement);
+      parts.push({ text });
     }
 
-    files.forEach((file) => {
-      const mediaUrl = URL.createObjectURL(file);
+    if (Array.isArray(media)) {
+      media.forEach((file) => {
+        if (file.data && file.mimeType) {
+          parts.push({
+            inlineData: {
+              mimeType: file.mimeType,
+              data: file.data
+            }
+          });
+        }
+      });
+    }
 
-      if (file.type.startsWith("image/")) {
-        const image = document.createElement("img");
-        image.src = mediaUrl;
-        image.alt = file.name;
-        image.className = "chat-image";
-        bubble.appendChild(image);
-      }
+    if (parts.length === 0) {
+      parts.push({ text: 'Halo' });
+    }
 
-      if (file.type.startsWith("video/")) {
-        const video = document.createElement("video");
-        video.src = mediaUrl;
-        video.controls = true;
-        video.className = "chat-video";
-        bubble.appendChild(video);
-      }
+    contents.push({
+      role: 'user',
+      parts
     });
-
-    wrapper.appendChild(bubble);
-    chatMessages.appendChild(wrapper);
-
-    chatMessages.scrollTop = chatMessages.scrollHeight;
   }
 
-  // ====== PESAN AI ======
-  function addAiMessage(text) {
-    const wrapper = document.createElement("div");
-    wrapper.className = "message assistant";
+  const payload = JSON.stringify({ contents });
 
-    const bubble = document.createElement("div");
-    bubble.className = "bubble";
+  let lastError = 'Server AI sedang sibuk.';
 
-    const textElement = document.createElement("div");
-    textElement.className = "message-text";
-    textElement.textContent = text;
+  for (const model of candidateModels.slice(0, 6)) {
+    try {
+      const { statusCode, data } = await httpsRequest(
+        {
+          hostname: host,
+          path: `/v1beta/models/${model}:generateContent?key=${cleanKey}`,
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Content-Length': Buffer.byteLength(payload)
+          }
+        },
+        payload
+      );
 
-    bubble.appendChild(textElement);
-    wrapper.appendChild(bubble);
-    chatMessages.appendChild(wrapper);
+      if (statusCode === 200) {
+        const candidate = Array.isArray(data.candidates)
+          ? data.candidates[0]
+          : null;
 
-    chatMessages.scrollTop = chatMessages.scrollHeight;
+        const parts = Array.isArray(candidate?.content?.parts)
+          ? candidate.content.parts
+          : [];
 
-    return wrapper;
-  }
+        const replyText = parts
+          .filter(
+            (part) =>
+              typeof part.text === 'string' &&
+              !part.thought
+          )
+          .map((part) => part.text)
+          .join('\n')
+          .trim();
 
-  // ====== PREVIEW MEDIA ======
-  function renderMediaPreview() {
-    const oldPreview = document.getElementById("mediaPreview");
+        if (replyText) {
+          return res.status(200).json({ reply: replyText });
+        }
 
-    if (oldPreview) oldPreview.remove();
-
-    if (selectedFiles.length === 0) return;
-
-    const previewBox = document.createElement("div");
-    previewBox.id = "mediaPreview";
-    previewBox.className = "media-preview";
-
-    selectedFiles.forEach((file) => {
-      const mediaUrl = URL.createObjectURL(file);
-
-      if (file.type.startsWith("image/")) {
-        const image = document.createElement("img");
-        image.src = mediaUrl;
-        image.alt = file.name;
-        image.className = "preview-image";
-        previewBox.appendChild(image);
+        lastError = `Model ${model} tidak mengembalikan teks.`;
+        continue;
       }
 
-      if (file.type.startsWith("video/")) {
-        const video = document.createElement("video");
-        video.src = mediaUrl;
-        video.controls = true;
-        video.className = "preview-video";
-        previewBox.appendChild(video);
-      }
-    });
+      lastError = data.error?.message || `Error HTTP ${statusCode}`;
 
-    chatForm.insertBefore(previewBox, messageInput);
+      if (
+        statusCode === 400 ||
+        statusCode === 401 ||
+        statusCode === 403
+      ) {
+        break;
+      }
+
+    } catch (error) {
+      lastError =
+        error.message === 'TIMEOUT'
+          ? 'Server AI terlalu lama merespons, coba ulangi.'
+          : 'Koneksi ke Google gagal: ' + error.message;
+    }
   }
-}
+
+  return res.status(503).json({ error: lastError });
+};
