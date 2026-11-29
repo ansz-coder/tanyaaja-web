@@ -1,45 +1,25 @@
 const https = require('https');
 
-function callInteractionsAPI(model, text, apiKey) {
+function httpsRequest(options, payload = null) {
   return new Promise((resolve, reject) => {
-    const payload = JSON.stringify({
-      model: model,
-      input: text || 'Halo'
-    });
-
-    const options = {
-      hostname: ['generativelanguage', 'googleapis', 'com'].join('.'),
-      path: '/v1beta/interactions',
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-goog-api-key': apiKey.trim(),
-        'Api-Revision': '2026-05-20',
-        'Content-Length': Buffer.byteLength(payload)
-      }
-    };
-
-    const request = https.request(options, (response) => {
+    const req = https.request(options, (res) => {
       let body = '';
-      response.on('data', (chunk) => { body += chunk; });
-      response.on('end', () => {
+      res.on('data', (chunk) => { body += chunk; });
+      res.on('end', () => {
         try {
-          const data = JSON.parse(body);
-          resolve({ statusCode: response.statusCode, data });
+          resolve({ statusCode: res.statusCode, data: JSON.parse(body) });
         } catch (err) {
-          reject(new Error('Gagal membaca balasan AI: ' + err.message));
+          reject(new Error('Format respons tidak valid'));
         }
       });
     });
-
-    request.setTimeout(9000, () => {
-      request.destroy();
+    req.setTimeout(8000, () => {
+      req.destroy();
       reject(new Error('TIMEOUT'));
     });
-
-    request.on('error', (err) => reject(err));
-    request.write(payload);
-    request.end();
+    req.on('error', reject);
+    if (payload) req.write(payload);
+    req.end();
   });
 }
 
@@ -55,17 +35,57 @@ module.exports = async function handler(req, res) {
     return res.status(500).json({ error: 'GEMINI_API_KEY belum dipasang di Vercel' });
   }
 
-  const models = ['gemini-4-hydrogen', 'gemini-3.8-flash'];
+  const host = ['generativelanguage', 'googleapis', 'com'].join('.');
+  const cleanKey = encodeURIComponent(apiKey.trim());
+
+  // 1. Ambil daftar model aktif yang mendukung generateContent di akun Anda
+  let candidateModels = ['gemini-3.8-flash', 'gemini-4-hydrogen'];
+  try {
+    const listRes = await httpsRequest({
+      hostname: host,
+      path: `/v1beta/models?key=${cleanKey}`,
+      method: 'GET'
+    });
+
+    if (listRes.statusCode === 200 && Array.isArray(listRes.data.models)) {
+      const validModels = listRes.data.models
+        .filter(m => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
+        .map(m => m.name.replace('models/', ''))
+        .filter(name => name.includes('flash') || name.includes('hydrogen') || name.includes('gemini'));
+
+      if (validModels.length > 0) {
+        // Prioritaskan model lite / cepat terlebih dahulu agar tidak antre di model yang penuh
+        validModels.sort((a, b) => (a.includes('lite') ? -1 : 1));
+        candidateModels = validModels;
+      }
+    }
+  } catch (e) {
+    // Jika gagal ambil daftar, gunakan daftar cadangan
+  }
+
+  const payload = JSON.stringify({
+    contents: [{ parts: [{ text: text || 'Halo' }] }]
+  });
+
   let lastError = 'Server AI sedang sibuk.';
 
-  for (const model of models) {
+  // 2. Coba model satu per satu sampai berhasil
+  for (const model of candidateModels.slice(0, 5)) {
     try {
-      const { statusCode, data } = await callInteractionsAPI(model, text, apiKey);
+      const { statusCode, data } = await httpsRequest({
+        hostname: host,
+        path: `/v1beta/models/${model}:generateContent?key=${cleanKey}`,
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Content-Length': Buffer.byteLength(payload)
+        }
+      }, payload);
 
-      if (statusCode === 200 && Array.isArray(data.steps)) {
-        const modelStep = [...data.steps].reverse().find(s => s.type === 'model_output');
-        const textBlock = modelStep?.content?.find(c => c.type === 'text');
-        const reply = textBlock?.text || 'Maaf, tidak ada jawaban.';
+      if (statusCode === 200) {
+        const candidate = data.candidates && data.candidates[0];
+        const part = candidate && candidate.content && candidate.content.parts && candidate.content.parts[0];
+        const reply = (part && part.text) || 'Maaf, tidak ada jawaban.';
         return res.status(200).json({ reply });
       }
 
