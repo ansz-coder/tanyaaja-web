@@ -3,7 +3,7 @@ const https = require('https');
 function callGemini(model, payload, apiKey) {
   return new Promise((resolve, reject) => {
     const options = {
-      hostname: '://googleapis.com',
+      hostname: ['generativelanguage', 'googleapis', 'com'].join('.'),
       path: `/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey.trim())}`,
       method: 'POST',
       headers: {
@@ -52,7 +52,6 @@ module.exports = async function handler(req, res) {
     contents: [{ parts: [{ text: text || 'Halo' }] }]
   });
 
-  // Daftar model resmi yang aktif saat ini
   const models = ['gemini-3.8-flash', 'gemini-4-hydrogen'];
   let lastError = 'Server AI sedang sibuk.';
 
@@ -68,7 +67,6 @@ module.exports = async function handler(req, res) {
       }
 
       lastError = data.error?.message || `Error HTTP ${statusCode}`;
-      // Hentikan hanya jika API Key salah/tidak valid (400/401/403)
       if (statusCode === 400 || statusCode === 401 || statusCode === 403) {
         break;
       }
