@@ -3,7 +3,7 @@ const https = require('https');
 function callGemini(model, payload, apiKey) {
   return new Promise((resolve, reject) => {
     const options = {
-      hostname: '://googleapis.com',
+      hostname: 'generativelanguage.googleapis.com',
       path: `/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey.trim())}`,
       method: 'POST',
       headers: {
