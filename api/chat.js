@@ -1,13 +1,20 @@
 const https = require('https');
 
-function callGemini(model, payload, apiKey) {
+function callInteractionsAPI(model, text, apiKey) {
   return new Promise((resolve, reject) => {
+    const payload = JSON.stringify({
+      model: model,
+      input: text || 'Halo'
+    });
+
     const options = {
       hostname: ['generativelanguage', 'googleapis', 'com'].join('.'),
-      path: `/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey.trim())}`,
+      path: '/v1beta/interactions',
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
+        'x-goog-api-key': apiKey.trim(),
+        'Api-Revision': '2026-05-20',
         'Content-Length': Buffer.byteLength(payload)
       }
     };
@@ -25,7 +32,7 @@ function callGemini(model, payload, apiKey) {
       });
     });
 
-    request.setTimeout(8500, () => {
+    request.setTimeout(9000, () => {
       request.destroy();
       reject(new Error('TIMEOUT'));
     });
@@ -48,21 +55,17 @@ module.exports = async function handler(req, res) {
     return res.status(500).json({ error: 'GEMINI_API_KEY belum dipasang di Vercel' });
   }
 
-  const payload = JSON.stringify({
-    contents: [{ parts: [{ text: text || 'Halo' }] }]
-  });
-
-  const models = ['gemini-3.8-flash', 'gemini-4-hydrogen'];
+  const models = ['gemini-4-hydrogen', 'gemini-3.8-flash'];
   let lastError = 'Server AI sedang sibuk.';
 
   for (const model of models) {
     try {
-      const { statusCode, data } = await callGemini(model, payload, apiKey);
+      const { statusCode, data } = await callInteractionsAPI(model, text, apiKey);
 
-      if (statusCode === 200) {
-        const candidate = data.candidates && data.candidates;
-        const part = candidate && candidate.content && candidate.content.parts && candidate.content.parts;
-        const reply = (part && part.text) || 'Maaf, tidak ada jawaban.';
+      if (statusCode === 200 && Array.isArray(data.steps)) {
+        const modelStep = [...data.steps].reverse().find(s => s.type === 'model_output');
+        const textBlock = modelStep?.content?.find(c => c.type === 'text');
+        const reply = textBlock?.text || 'Maaf, tidak ada jawaban.';
         return res.status(200).json({ reply });
       }
 
