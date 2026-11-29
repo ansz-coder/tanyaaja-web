@@ -275,7 +275,7 @@
     <aside id="sidebar">
         <div class="sidebar-header">
             <span class="brand">TanyaAaja AI</span>
-            <button onclick="toggleSidebar()" style="background:none;border:none;color:#aaa;font-size:18px;cursor:pointer;display:none;" id="close-sidebar-btn">✕</button>
+            <button onclick="toggleSidebar()" style="background:none;border:none;color:#aaa;font-size:18px;cursor:pointer;" id="close-sidebar-btn">✕</button>
         </div>
         <button id="new-chat-btn" onclick="createNewChat()">+ Obrolan Baru</button>
         <div class="history-label">Riwayat Obrolan</div>
@@ -305,13 +305,12 @@
 
     <script>
         const STORAGE_KEY = 'tanyaaja_chats_v1';
-        let chats = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
-        let currentChatId = null;
-
-        function saveChats() {
-            localStorage.setItem(STORAGE_KEY, JSON.stringify(chats));
-            renderHistoryList();
+        let chats = [];
+        try {
+            chats = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+            if (!Array.isArray(chats)) chats = [];
+        } catch (e) {
+            chats = [];
         }
-
-
+        let currentChatId = null;
 
