@@ -1,123 +1,226 @@
-const https = require('https');
+// ============================================
+// CHAT AI — TEKS + GAMBAR + VIDEO
+// ============================================
 
-function httpsRequest(options, payload = null) {
-  return new Promise((resolve, reject) => {
-    const req = https.request(options, (res) => {
-      let body = '';
-      res.on('data', (chunk) => { body += chunk; });
-      res.on('end', () => {
-        try {
-          resolve({ statusCode: res.statusCode, data: JSON.parse(body) });
-        } catch (err) {
-          reject(new Error('Format respons tidak valid'));
-        }
-      });
-    });
-    req.setTimeout(8500, () => {
-      req.destroy();
-      reject(new Error('TIMEOUT'));
-    });
-    req.on('error', reject);
-    if (payload) req.write(payload);
-    req.end();
-  });
-}
+const chatForm = document.getElementById("chatForm");
+const messageInput = document.getElementById("messageInput");
+const chatMessages = document.getElementById("chatMessages");
+const sendButton = document.getElementById("sendButton");
+const attachButton = document.getElementById("attachButton");
+const mediaInput = document.getElementById("mediaInput");
 
-module.exports = async function handler(req, res) {
-  if (req.method !== 'POST') {
-    return res.status(405).json({ error: 'Method not allowed' });
+let selectedFiles = [];
+let chatHistory = [];
+
+if (chatForm && messageInput && chatMessages) {
+
+  // ====== TOMBOL TAMBAH MEDIA ======
+  if (attachButton && mediaInput) {
+    attachButton.addEventListener("click", () => {
+      mediaInput.click();
+    });
+
+    mediaInput.addEventListener("change", () => {
+      selectedFiles = Array.from(mediaInput.files);
+      renderMediaPreview();
+    });
   }
 
-  const { text, history } = req.body || {};
-  const apiKey = process.env.GEMINI_API_KEY;
+  // ====== KIRIM PESAN ======
+  chatForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
 
-  if (!apiKey) {
-    return res.status(500).json({ error: 'GEMINI_API_KEY belum dipasang di Vercel' });
-  }
+    const text = messageInput.value.trim();
 
-  const host = ['generativelanguage', 'googleapis', 'com'].join('.');
-  const cleanKey = encodeURIComponent(apiKey.trim());
+    if (!text && selectedFiles.length === 0) return;
 
-  let candidateModels = ['gemini-3.8-flash', 'gemini-3.8-pro', 'gemini-3.0-flash', 'gemini-2.0-flash'];
-  try {
-    const listRes = await httpsRequest({
-      hostname: host,
-      path: `/v1beta/models?key=${cleanKey}`,
-      method: 'GET'
-    });
+    // Tampilkan pesan user + preview media
+    addUserMessage(text, selectedFiles);
 
-    if (listRes.statusCode === 200 && Array.isArray(listRes.data.models)) {
-      const textModels = listRes.data.models
-        .filter(m => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
-        .map(m => m.name.replace('models/', ''))
-        .filter(name =>
-          name.startsWith('gemini-') &&
-          !name.includes('image') &&
-          !name.includes('audio') &&
-          !name.includes('tts') &&
-          !name.includes('embedding') &&
-          !name.includes('robotics') &&
-          !name.includes('vision') &&
-          !name.includes('computer')
-        );
+    // Ubah file menjadi base64
+    const media = [];
 
-      if (textModels.length > 0) {
-        textModels.sort((a, b) => b.localeCompare(a));
-        candidateModels = textModels;
+    for (const file of selectedFiles) {
+      try {
+        const base64 = await fileToBase64(file);
+
+        media.push({
+          name: file.name,
+          mimeType: file.type,
+          data: base64
+        });
+
+      } catch (error) {
+        console.error("Gagal membaca file:", error);
       }
     }
-  } catch (e) {}
 
-  // Susun riwayat obrolan jika tersedia
-  const contents = Array.isArray(history) && history.length > 0
-    ? history.map(item => ({
-        role: item.role === 'ai' ? 'model' : 'user',
-        parts: [{ text: item.text || '' }]
-      }))
-    : [{ role: 'user', parts: [{ text: text || 'Halo' }] }];
+    // Simpan ke riwayat
+    chatHistory.push({
+      role: "user",
+      text: text,
+      media: media
+    });
 
-  const payload = JSON.stringify({ contents });
+    // Reset form
+    messageInput.value = "";
+    selectedFiles = [];
+    mediaInput.value = "";
+    renderMediaPreview();
 
-  let lastError = 'Server AI sedang sibuk.';
+    // Loading AI
+    const loadingMessage = addAiMessage("Sedang mengetik...");
 
-  for (const model of candidateModels.slice(0, 6)) {
+    if (sendButton) sendButton.disabled = true;
+
     try {
-      const { statusCode, data } = await httpsRequest({
-        hostname: host,
-        path: `/v1beta/models/${model}:generateContent?key=${cleanKey}`,
-        method: 'POST',
+      const response = await fetch("/api/chat", {
+        method: "POST",
         headers: {
-          'Content-Type': 'application/json',
-          'Content-Length': Buffer.byteLength(payload)
-        }
-      }, payload);
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          text: text,
+          history: chatHistory,
+          media: media
+        })
+      });
 
-      if (statusCode === 200) {
-        const candidate = Array.isArray(data.candidates) ? data.candidates.at(0) : null;
-        const parts = Array.isArray(candidate?.content?.parts) ? candidate.content.parts : [];
-        const replyText = parts
-          .filter(p => typeof p.text === 'string' && !p.thought)
-          .map(p => p.text)
-          .join('\n')
-          .trim();
+      const data = await response.json();
 
-        if (replyText) {
-          return res.status(200).json({ reply: replyText });
-        }
-        lastError = `Model ${model} tidak mengembalikan teks.`;
-        continue;
-      }
+      const reply = data.reply || data.error || "Maaf, AI tidak dapat menjawab saat ini.";
 
-      lastError = data.error?.message || `Error HTTP ${statusCode}`;
-      if (statusCode === 400 || statusCode === 401 || statusCode === 403) {
-        break;
-      }
-    } catch (err) {
-      lastError = err.message === 'TIMEOUT'
-        ? 'Server AI terlalu lama merespons, coba ulangi.'
-        : 'Koneksi ke Google gagal: ' + err.message;
+      loadingMessage.querySelector(".message-text").textContent = reply;
+
+      chatHistory.push({
+        role: "ai",
+        text: reply
+      });
+
+    } catch (error) {
+      console.error(error);
+
+      loadingMessage.querySelector(".message-text").textContent =
+        "Terjadi kesalahan saat menghubungi AI.";
+    } finally {
+      if (sendButton) sendButton.disabled = false;
+      chatMessages.scrollTop = chatMessages.scrollHeight;
     }
+  });
+
+  // ====== FILE KE BASE64 ======
+  function fileToBase64(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+
+      reader.onload = () => {
+        const result = reader.result;
+
+        // result = "data:image/jpeg;base64,XXXX"
+        const base64 = result.split(",")[1];
+
+        resolve(base64);
+      };
+
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
   }
 
-  return res.status(503).json({ error: lastError });
-};
+  // ====== PESAN USER ======
+  function addUserMessage(text, files = []) {
+    const wrapper = document.createElement("div");
+    wrapper.className = "message user";
+
+    const bubble = document.createElement("div");
+    bubble.className = "bubble";
+
+    if (text) {
+      const textElement = document.createElement("div");
+      textElement.className = "message-text";
+      textElement.textContent = text;
+      bubble.appendChild(textElement);
+    }
+
+    files.forEach((file) => {
+      const mediaUrl = URL.createObjectURL(file);
+
+      if (file.type.startsWith("image/")) {
+        const image = document.createElement("img");
+        image.src = mediaUrl;
+        image.alt = file.name;
+        image.className = "chat-image";
+        bubble.appendChild(image);
+      }
+
+      if (file.type.startsWith("video/")) {
+        const video = document.createElement("video");
+        video.src = mediaUrl;
+        video.controls = true;
+        video.className = "chat-video";
+        bubble.appendChild(video);
+      }
+    });
+
+    wrapper.appendChild(bubble);
+    chatMessages.appendChild(wrapper);
+
+    chatMessages.scrollTop = chatMessages.scrollHeight;
+  }
+
+  // ====== PESAN AI ======
+  function addAiMessage(text) {
+    const wrapper = document.createElement("div");
+    wrapper.className = "message assistant";
+
+    const bubble = document.createElement("div");
+    bubble.className = "bubble";
+
+    const textElement = document.createElement("div");
+    textElement.className = "message-text";
+    textElement.textContent = text;
+
+    bubble.appendChild(textElement);
+    wrapper.appendChild(bubble);
+    chatMessages.appendChild(wrapper);
+
+    chatMessages.scrollTop = chatMessages.scrollHeight;
+
+    return wrapper;
+  }
+
+  // ====== PREVIEW MEDIA ======
+  function renderMediaPreview() {
+    const oldPreview = document.getElementById("mediaPreview");
+
+    if (oldPreview) oldPreview.remove();
+
+    if (selectedFiles.length === 0) return;
+
+    const previewBox = document.createElement("div");
+    previewBox.id = "mediaPreview";
+    previewBox.className = "media-preview";
+
+    selectedFiles.forEach((file) => {
+      const mediaUrl = URL.createObjectURL(file);
+
+      if (file.type.startsWith("image/")) {
+        const image = document.createElement("img");
+        image.src = mediaUrl;
+        image.alt = file.name;
+        image.className = "preview-image";
+        previewBox.appendChild(image);
+      }
+
+      if (file.type.startsWith("video/")) {
+        const video = document.createElement("video");
+        video.src = mediaUrl;
+        video.controls = true;
+        video.className = "preview-video";
+        previewBox.appendChild(video);
+      }
+    });
+
+    chatForm.insertBefore(previewBox, messageInput);
+  }
+}
