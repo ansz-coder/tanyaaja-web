@@ -12,6 +12,34 @@ const mediaInput = document.getElementById("mediaInput");
 let selectedFiles = [];
 let chatHistory = [];
 
+// ====== UBAH MARKDOWN (## dan **) MENJADI HTML RAPI ======
+function formatMarkdownToHtml(text) {
+  if (!text) return "";
+
+  // Amankan karakter HTML bawaan agar tidak merusak tampilan
+  let html = text
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+
+  // Ubah judul ### atau ## menjadi teks tebal berukuran besar
+  html = html.replace(/^#{1,6}\s+(.*)$/gm, '<strong style="display:block; font-size:1.1em; margin-top:8px; margin-bottom:4px;">$1</strong>');
+
+  // Ubah **teks** menjadi huruf tebal (bold)
+  html = html.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
+
+  // Ubah *teks* menjadi huruf miring (italic)
+  html = html.replace(/\*(.*?)\*/g, '<em>$1</em>');
+
+  // Ubah daftar poin (* item atau - item) menjadi simbol peluru •
+  html = html.replace(/^\s*[\*\-]\s+(.*)$/gm, '• $1');
+
+  // Ubah baris baru menjadi <br> agar paragraf rapi
+  html = html.replace(/\n/g, '<br>');
+
+  return html;
+}
+
 if (chatForm && messageInput && chatMessages) {
 
   // ====== TOMBOL TAMBAH MEDIA ======
@@ -90,7 +118,8 @@ if (chatForm && messageInput && chatMessages) {
 
       const reply = data.reply || data.error || "Maaf, AI tidak dapat menjawab saat ini.";
 
-      loadingMessage.querySelector(".message-text").textContent = reply;
+      // Render jawaban menggunakan format HTML yang sudah dibersihkan
+      loadingMessage.querySelector(".message-text").innerHTML = formatMarkdownToHtml(reply);
 
       chatHistory.push({
         role: "ai",
@@ -115,10 +144,7 @@ if (chatForm && messageInput && chatMessages) {
 
       reader.onload = () => {
         const result = reader.result;
-
-        // result = "data:image/jpeg;base64,XXXX"
         const base64 = result.split(",")[1];
-
         resolve(base64);
       };
 
