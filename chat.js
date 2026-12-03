@@ -1,3 +1,4 @@
+
 // ============================================
 // CHAT AI — TEKS + GAMBAR + VIDEO
 // ============================================
@@ -12,7 +13,7 @@ const mediaInput = document.getElementById("mediaInput");
 let selectedFiles = [];
 let chatHistory = [];
 
-// ====== UBAH MARKDOWN (## dan **) MENJADI HTML RAPI ======
+// ====== MENGUBAH MARKDOWN MENJADI TULISAN TEBAL (TANPA SIMBOL) ======
 function formatMarkdownToHtml(text) {
   if (!text) return "";
 
@@ -22,13 +23,13 @@ function formatMarkdownToHtml(text) {
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;");
 
-  // Ubah judul ### atau ## menjadi teks tebal berukuran besar
+  // Ubah judul ### atau ## menjadi tulisan tebal berukuran besar (tanpa simbol pagar)
   html = html.replace(/^#{1,6}\s+(.*)$/gm, '<strong style="display:block; font-size:1.1em; margin-top:8px; margin-bottom:4px;">$1</strong>');
 
-  // Ubah **teks** menjadi huruf tebal (bold)
+  // Ubah **teks** menjadi huruf tebal (bold) tanpa menampilkan tanda bintang
   html = html.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
 
-  // Ubah *teks* menjadi huruf miring (italic)
+  // Ubah *teks* menjadi huruf miring (italic) tanpa menampilkan tanda bintang
   html = html.replace(/\*(.*?)\*/g, '<em>$1</em>');
 
   // Ubah daftar poin (* item atau - item) menjadi simbol peluru •
