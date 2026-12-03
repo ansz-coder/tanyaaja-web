@@ -83,13 +83,3 @@ function removeLoadingMessage(loadingId) {
   const loadingElement = document.getElementById(loadingId);
   if (loadingElement) loadingElement.remove();
 }
-```
-
----
-
-### Langkah 2: Tambahkan Library `Marked.js` ke file HTML Anda
-Agar kode di atas berfungsi, buka file **`index.html`** Anda. Cari bagian tag `<head>` atau tepat sebelum penutup tag `</body>`, lalu tempelkan baris kode ini:
-
-```html
-<!-- Tambahkan baris ini di dalam file HTML Anda -->
-<script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
