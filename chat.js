@@ -1,85 +1,226 @@
 // ============================================
-// KODE JAVASCRIPT BARU (MENGGUNAKAN MARKED.JS)
+// CHAT AI — TEKS + GAMBAR + VIDEO
 // ============================================
 
-const chatForm = document.getElementById("chat-form");
-const chatInput = document.getElementById("chat-input");
-const chatMessages = document.getElementById("chat-messages");
+const chatForm = document.getElementById("chatForm");
+const messageInput = document.getElementById("messageInput");
+const chatMessages = document.getElementById("chatMessages");
+const sendButton = document.getElementById("sendButton");
+const attachButton = document.getElementById("attachButton");
+const mediaInput = document.getElementById("mediaInput");
 
-const API_URL = "https://ai-backend-production-bc0a.up.railway.app/chat"; 
+let selectedFiles = [];
+let chatHistory = [];
 
-chatForm.addEventListener("submit", async function (e) {
-  e.preventDefault();
+if (chatForm && messageInput && chatMessages) {
 
-  const messageText = chatInput.value.trim();
-  if (!messageText) return;
-
-  appendMessage(messageText, "user");
-  chatInput.value = "";
-  chatInput.style.height = "auto";
-
-  const loadingId = appendLoadingMessage();
-
-  try {
-    const response = await fetch(API_URL, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message: messageText }),
+  // ====== TOMBOL TAMBAH MEDIA ======
+  if (attachButton && mediaInput) {
+    attachButton.addEventListener("click", () => {
+      mediaInput.click();
     });
 
-    const data = await response.json();
-    const aiReply = data.reply || data.message || data.response || "Maaf, terjadi kesalahan.";
-
-    removeLoadingMessage(loadingId);
-    appendMessage(aiReply, "ai", true);
-
-  } catch (error) {
-    console.error("Error:", error);
-    removeLoadingMessage(loadingId);
-    appendMessage("Maaf, gagal terhubung ke server AI.", "ai", false);
+    mediaInput.addEventListener("change", () => {
+      selectedFiles = Array.from(mediaInput.files);
+      renderMediaPreview();
+    });
   }
-});
 
-function appendMessage(text, sender, isMarkdown = false) {
-  const messageDiv = document.createElement("div");
-  messageDiv.classList.add("message", sender === "user" ? "user-message" : "ai-message");
+  // ====== KIRIM PESAN ======
+  chatForm.addEventListener("submit", async (event) => {
+    event.preventDefault();
 
-  const textDiv = document.createElement("div");
-  textDiv.classList.add("message-text");
+    const text = messageInput.value.trim();
 
-  if (sender === "ai" && isMarkdown) {
-    // Menggunakan library marked.js untuk mengubah markdown menjadi HTML rapi
-    // Pastikan internet aktif agar script marked.js terbaca
-    if (typeof marked !== 'undefined') {
-      textDiv.innerHTML = marked.parse(text);
-    } else {
-      textDiv.textContent = text; // Cadangan jika library gagal dimuat
+    if (!text && selectedFiles.length === 0) return;
+
+    // Tampilkan pesan user + preview media
+    addUserMessage(text, selectedFiles);
+
+    // Ubah file menjadi base64
+    const media = [];
+
+    for (const file of selectedFiles) {
+      try {
+        const base64 = await fileToBase64(file);
+
+        media.push({
+          name: file.name,
+          mimeType: file.type,
+          data: base64
+        });
+
+      } catch (error) {
+        console.error("Gagal membaca file:", error);
+      }
     }
-  } else {
-    textDiv.textContent = text;
+
+    // Simpan ke riwayat
+    chatHistory.push({
+      role: "user",
+      text: text,
+      media: media
+    });
+
+    // Reset form
+    messageInput.value = "";
+    selectedFiles = [];
+    mediaInput.value = "";
+    renderMediaPreview();
+
+    // Loading AI
+    const loadingMessage = addAiMessage("Sedang mengetik...");
+
+    if (sendButton) sendButton.disabled = true;
+
+    try {
+      const response = await fetch("/api/chat", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json"
+        },
+        body: JSON.stringify({
+          text: text,
+          history: chatHistory,
+          media: media
+        })
+      });
+
+      const data = await response.json();
+
+      const reply = data.reply || data.error || "Maaf, AI tidak dapat menjawab saat ini.";
+
+      loadingMessage.querySelector(".message-text").textContent = reply;
+
+      chatHistory.push({
+        role: "ai",
+        text: reply
+      });
+
+    } catch (error) {
+      console.error(error);
+
+      loadingMessage.querySelector(".message-text").textContent =
+        "Terjadi kesalahan saat menghubungi AI.";
+    } finally {
+      if (sendButton) sendButton.disabled = false;
+      chatMessages.scrollTop = chatMessages.scrollHeight;
+    }
+  });
+
+  // ====== FILE KE BASE64 ======
+  function fileToBase64(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+
+      reader.onload = () => {
+        const result = reader.result;
+
+        // result = "data:image/jpeg;base64,XXXX"
+        const base64 = result.split(",")[1];
+
+        resolve(base64);
+      };
+
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
   }
 
-  messageDiv.appendChild(textDiv);
-  chatMessages.appendChild(messageDiv);
-  chatMessages.scrollTop = chatMessages.scrollHeight;
-}
+  // ====== PESAN USER ======
+  function addUserMessage(text, files = []) {
+    const wrapper = document.createElement("div");
+    wrapper.className = "message user";
 
-function appendLoadingMessage() {
-  const loadingDiv = document.createElement("div");
-  loadingDiv.classList.add("message", "ai-message", "loading-message");
-  const textDiv = document.createElement("div");
-  textDiv.classList.add("message-text");
-  textDiv.innerHTML = "<em>AI sedang mengetik...</em>";
-  loadingDiv.appendChild(textDiv);
-  chatMessages.appendChild(loadingDiv);
-  chatMessages.scrollTop = chatMessages.scrollHeight;
+    const bubble = document.createElement("div");
+    bubble.className = "bubble";
 
-  const loadingId = "loading-" + Date.now();
-  loadingDiv.id = loadingId;
-  return loadingId;
-}
+    if (text) {
+      const textElement = document.createElement("div");
+      textElement.className = "message-text";
+      textElement.textContent = text;
+      bubble.appendChild(textElement);
+    }
 
-function removeLoadingMessage(loadingId) {
-  const loadingElement = document.getElementById(loadingId);
-  if (loadingElement) loadingElement.remove();
+    files.forEach((file) => {
+      const mediaUrl = URL.createObjectURL(file);
+
+      if (file.type.startsWith("image/")) {
+        const image = document.createElement("img");
+        image.src = mediaUrl;
+        image.alt = file.name;
+        image.className = "chat-image";
+        bubble.appendChild(image);
+      }
+
+      if (file.type.startsWith("video/")) {
+        const video = document.createElement("video");
+        video.src = mediaUrl;
+        video.controls = true;
+        video.className = "chat-video";
+        bubble.appendChild(video);
+      }
+    });
+
+    wrapper.appendChild(bubble);
+    chatMessages.appendChild(wrapper);
+
+    chatMessages.scrollTop = chatMessages.scrollHeight;
+  }
+
+  // ====== PESAN AI ======
+  function addAiMessage(text) {
+    const wrapper = document.createElement("div");
+    wrapper.className = "message assistant";
+
+    const bubble = document.createElement("div");
+    bubble.className = "bubble";
+
+    const textElement = document.createElement("div");
+    textElement.className = "message-text";
+    textElement.textContent = text;
+
+    bubble.appendChild(textElement);
+    wrapper.appendChild(bubble);
+    chatMessages.appendChild(wrapper);
+
+    chatMessages.scrollTop = chatMessages.scrollHeight;
+
+    return wrapper;
+  }
+
+  // ====== PREVIEW MEDIA ======
+  function renderMediaPreview() {
+    const oldPreview = document.getElementById("mediaPreview");
+
+    if (oldPreview) oldPreview.remove();
+
+    if (selectedFiles.length === 0) return;
+
+    const previewBox = document.createElement("div");
+    previewBox.id = "mediaPreview";
+    previewBox.className = "media-preview";
+
+    selectedFiles.forEach((file) => {
+      const mediaUrl = URL.createObjectURL(file);
+
+      if (file.type.startsWith("image/")) {
+        const image = document.createElement("img");
+        image.src = mediaUrl;
+        image.alt = file.name;
+        image.className = "preview-image";
+        previewBox.appendChild(image);
+      }
+
+      if (file.type.startsWith("video/")) {
+        const video = document.createElement("video");
+        video.src = mediaUrl;
+        video.controls = true;
+        video.className = "preview-video";
+        previewBox.appendChild(video);
+      }
+    });
+
+    chatForm.insertBefore(previewBox, messageInput);
+  }
 }
