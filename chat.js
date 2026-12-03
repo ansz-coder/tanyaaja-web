@@ -1,253 +1,130 @@
-
 // ============================================
-// CHAT AI — TEKS + GAMBAR + VIDEO
+// KODE JAVASCRIPT LENGKAP - TANYAAJA.ONLINE
 // ============================================
 
-const chatForm = document.getElementById("chatForm");
-const messageInput = document.getElementById("messageInput");
-const chatMessages = document.getElementById("chatMessages");
-const sendButton = document.getElementById("sendButton");
-const attachButton = document.getElementById("attachButton");
-const mediaInput = document.getElementById("mediaInput");
+const chatForm = document.getElementById("chat-form");
+const chatInput = document.getElementById("chat-input");
+const chatMessages = document.getElementById("chat-messages");
 
-let selectedFiles = [];
-let chatHistory = [];
+// URL API Backend Anda
+const API_URL = "https://ai-backend-production-bc0a.up.railway.app/chat"; 
 
-// ====== MENGUBAH MARKDOWN MENJADI TULISAN TEBAL (TANPA SIMBOL) ======
+// Event listener saat form dikirim (user menekan tombol kirim / enter)
+chatForm.addEventListener("submit", async function (e) {
+  e.preventDefault();
+
+  const messageText = chatInput.value.trim();
+  if (!messageText) return;
+
+  // 1. Tampilkan pesan dari User ke layar
+  appendMessage(messageText, "user");
+  chatInput.value = "";
+  chatInput.style.height = "auto"; // Reset tinggi textarea
+
+  // 2. Tampilkan animasi "Sedang mengetik..." (Loading)
+  const loadingId = appendLoadingMessage();
+
+  try {
+    // 3. Kirim pesan ke Backend AI
+    const response = await fetch(API_URL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ message: messageText }),
+    });
+
+    const data = await response.json();
+    
+    // Ambil balasan dari AI (sesuaikan dengan struktur JSON dari backend Anda)
+    // Biasanya data.reply atau data.message atau data.response
+    const aiReply = data.reply || data.message || data.response || "Maaf, terjadi kesalahan pada respons AI.";
+
+    // 4. Hapus pesan loading, lalu ganti dengan jawaban AI yang sudah diformat
+    removeLoadingMessage(loadingId);
+    appendMessage(aiReply, "ai", true); // true artinya format Markdown diaktifkan
+
+  } catch (error) {
+    console.error("Error:", error);
+    removeLoadingMessage(loadingId);
+    appendMessage("Maaf, gagal terhubung ke server AI.", "ai", false);
+  }
+});
+
+// Fungsi untuk menampilkan pesan ke kotak chat
+function appendMessage(text, sender, isMarkdown = false) {
+  const messageDiv = document.createElement("div");
+  messageDiv.classList.add("message", sender === "user" ? "user-message" : "ai-message");
+
+  const textDiv = document.createElement("div");
+  textDiv.classList.add("message-text");
+
+  if (sender === "ai" && isMarkdown) {
+    // Jika dari AI, ubah format Markdown (### dan **) menjadi HTML rapi
+    textDiv.innerHTML = formatMarkdownToHtml(text);
+  } else {
+    // Jika dari user, tampilkan apa adanya (aman dari injeksi HTML)
+    textDiv.textContent = text;
+  }
+
+  messageDiv.appendChild(textDiv);
+  chatMessages.appendChild(messageDiv);
+
+  // Otomatis scroll ke bawah mentok
+  chatMessages.scrollTop = chatMessages.scrollHeight;
+}
+
+// Fungsi untuk menampilkan animasi loading
+function appendLoadingMessage() {
+  const loadingDiv = document.createElement("div");
+  loadingDiv.classList.add("message", "ai-message", "loading-message");
+  
+  const textDiv = document.createElement("div");
+  textDiv.classList.add("message-text");
+  textDiv.innerHTML = "<em>AI sedang mengetik...</em>";
+  
+  loadingDiv.appendChild(textDiv);
+  chatMessages.appendChild(loadingDiv);
+  chatMessages.scrollTop = chatMessages.scrollHeight;
+
+  // Berikan ID unik sementara untuk menghapusnya nanti
+  const loadingId = "loading-" + Date.now();
+  loadingDiv.id = loadingId;
+  return loadingId;
+}
+
+// Fungsi untuk menghapus pesan loading
+function removeLoadingMessage(loadingId) {
+  const loadingElement = document.getElementById(loadingId);
+  if (loadingElement) {
+    loadingElement.remove();
+  }
+}
+
+// ====== FUNGSI UTAMA: UBAH MARKDOWN (## dan **) MENJADI HTML RAPI ======
 function formatMarkdownToHtml(text) {
   if (!text) return "";
 
-  // Amankan karakter HTML bawaan agar tidak merusak tampilan
+  // Amankan karakter HTML bawaan agar tidak error
   let html = text
     .replace(/&/g, "&amp;")
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;");
 
-  // Ubah judul ### atau ## menjadi tulisan tebal berukuran besar (tanpa simbol pagar)
+  // Ubah judul ### atau ## menjadi teks tebal berukuran besar
   html = html.replace(/^#{1,6}\s+(.*)$/gm, '<strong style="display:block; font-size:1.1em; margin-top:8px; margin-bottom:4px;">$1</strong>');
 
-  // Ubah **teks** menjadi huruf tebal (bold) tanpa menampilkan tanda bintang
+  // Ubah **teks** menjadi huruf tebal (bold)
   html = html.replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
 
-  // Ubah *teks* menjadi huruf miring (italic) tanpa menampilkan tanda bintang
+  // Ubah *teks* menjadi huruf miring (italic)
   html = html.replace(/\*(.*?)\*/g, '<em>$1</em>');
 
-  // Ubah daftar poin (* item atau - item) menjadi simbol peluru •
+  // Ubah daftar poin (* atau -) menjadi titik
   html = html.replace(/^\s*[\*\-]\s+(.*)$/gm, '• $1');
 
-  // Ubah baris baru menjadi <br> agar paragraf rapi
+  // Ubah baris baru (\n) menjadi <br> agar paragraf tersusun rapi ke bawah
   html = html.replace(/\n/g, '<br>');
 
   return html;
-}
-
-if (chatForm && messageInput && chatMessages) {
-
-  // ====== TOMBOL TAMBAH MEDIA ======
-  if (attachButton && mediaInput) {
-    attachButton.addEventListener("click", () => {
-      mediaInput.click();
-    });
-
-    mediaInput.addEventListener("change", () => {
-      selectedFiles = Array.from(mediaInput.files);
-      renderMediaPreview();
-    });
-  }
-
-  // ====== KIRIM PESAN ======
-  chatForm.addEventListener("submit", async (event) => {
-    event.preventDefault();
-
-    const text = messageInput.value.trim();
-
-    if (!text && selectedFiles.length === 0) return;
-
-    // Tampilkan pesan user + preview media
-    addUserMessage(text, selectedFiles);
-
-    // Ubah file menjadi base64
-    const media = [];
-
-    for (const file of selectedFiles) {
-      try {
-        const base64 = await fileToBase64(file);
-
-        media.push({
-          name: file.name,
-          mimeType: file.type,
-          data: base64
-        });
-
-      } catch (error) {
-        console.error("Gagal membaca file:", error);
-      }
-    }
-
-    // Simpan ke riwayat
-    chatHistory.push({
-      role: "user",
-      text: text,
-      media: media
-    });
-
-    // Reset form
-    messageInput.value = "";
-    selectedFiles = [];
-    mediaInput.value = "";
-    renderMediaPreview();
-
-    // Loading AI
-    const loadingMessage = addAiMessage("Sedang mengetik...");
-
-    if (sendButton) sendButton.disabled = true;
-
-    try {
-      const response = await fetch("/api/chat", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json"
-        },
-        body: JSON.stringify({
-          text: text,
-          history: chatHistory,
-          media: media
-        })
-      });
-
-      const data = await response.json();
-
-      const reply = data.reply || data.error || "Maaf, AI tidak dapat menjawab saat ini.";
-
-      // Render jawaban menggunakan format HTML yang sudah dibersihkan
-      loadingMessage.querySelector(".message-text").innerHTML = formatMarkdownToHtml(reply);
-
-      chatHistory.push({
-        role: "ai",
-        text: reply
-      });
-
-    } catch (error) {
-      console.error(error);
-
-      loadingMessage.querySelector(".message-text").textContent =
-        "Terjadi kesalahan saat menghubungi AI.";
-    } finally {
-      if (sendButton) sendButton.disabled = false;
-      chatMessages.scrollTop = chatMessages.scrollHeight;
-    }
-  });
-
-  // ====== FILE KE BASE64 ======
-  function fileToBase64(file) {
-    return new Promise((resolve, reject) => {
-      const reader = new FileReader();
-
-      reader.onload = () => {
-        const result = reader.result;
-        const base64 = result.split(",")[1];
-        resolve(base64);
-      };
-
-      reader.onerror = reject;
-      reader.readAsDataURL(file);
-    });
-  }
-
-  // ====== PESAN USER ======
-  function addUserMessage(text, files = []) {
-    const wrapper = document.createElement("div");
-    wrapper.className = "message user";
-
-    const bubble = document.createElement("div");
-    bubble.className = "bubble";
-
-    if (text) {
-      const textElement = document.createElement("div");
-      textElement.className = "message-text";
-      textElement.textContent = text;
-      bubble.appendChild(textElement);
-    }
-
-    files.forEach((file) => {
-      const mediaUrl = URL.createObjectURL(file);
-
-      if (file.type.startsWith("image/")) {
-        const image = document.createElement("img");
-        image.src = mediaUrl;
-        image.alt = file.name;
-        image.className = "chat-image";
-        bubble.appendChild(image);
-      }
-
-      if (file.type.startsWith("video/")) {
-        const video = document.createElement("video");
-        video.src = mediaUrl;
-        video.controls = true;
-        video.className = "chat-video";
-        bubble.appendChild(video);
-      }
-    });
-
-    wrapper.appendChild(bubble);
-    chatMessages.appendChild(wrapper);
-
-    chatMessages.scrollTop = chatMessages.scrollHeight;
-  }
-
-  // ====== PESAN AI ======
-  function addAiMessage(text) {
-    const wrapper = document.createElement("div");
-    wrapper.className = "message assistant";
-
-    const bubble = document.createElement("div");
-    bubble.className = "bubble";
-
-    const textElement = document.createElement("div");
-    textElement.className = "message-text";
-    textElement.textContent = text;
-
-    bubble.appendChild(textElement);
-    wrapper.appendChild(bubble);
-    chatMessages.appendChild(wrapper);
-
-    chatMessages.scrollTop = chatMessages.scrollHeight;
-
-    return wrapper;
-  }
-
-  // ====== PREVIEW MEDIA ======
-  function renderMediaPreview() {
-    const oldPreview = document.getElementById("mediaPreview");
-
-    if (oldPreview) oldPreview.remove();
-
-    if (selectedFiles.length === 0) return;
-
-    const previewBox = document.createElement("div");
-    previewBox.id = "mediaPreview";
-    previewBox.className = "media-preview";
-
-    selectedFiles.forEach((file) => {
-      const mediaUrl = URL.createObjectURL(file);
-
-      if (file.type.startsWith("image/")) {
-        const image = document.createElement("img");
-        image.src = mediaUrl;
-        image.alt = file.name;
-        image.className = "preview-image";
-        previewBox.appendChild(image);
-      }
-
-      if (file.type.startsWith("video/")) {
-        const video = document.createElement("video");
-        video.src = mediaUrl;
-        video.controls = true;
-        video.className = "preview-video";
-        previewBox.appendChild(video);
-      }
-    });
-
-    chatForm.insertBefore(previewBox, messageInput);
-  }
 }
