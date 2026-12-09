@@ -1,5 +1,5 @@
 // ============================================
-// CHAT AI — TEKS + GAMBAR + VIDEO
+// CHAT AI — TEKS + GAMBAR + VIDEO (OPTIMIZED)
 // ============================================
 
 const chatForm = document.getElementById("chatForm");
@@ -37,41 +37,56 @@ if (chatForm && messageInput && chatMessages) {
     // Tampilkan pesan user + preview media
     addUserMessage(text, selectedFiles);
 
-    // Ubah file menjadi base64
+    // Ubah file menjadi base64 (kompres gambar otomatis jika terlalu besar)
     const media = [];
 
     for (const file of selectedFiles) {
       try {
-        const base64 = await fileToBase64(file);
-
-        media.push({
-          name: file.name,
-          mimeType: file.type,
-          data: base64
-        });
-
+        if (file.type.startsWith("image/")) {
+          const compressedBase64 = await compressImageToBase64(file, 1024, 0.8);
+          media.push({
+            name: file.name,
+            mimeType: "image/jpeg",
+            data: compressedBase64
+          });
+        } else {
+          const base64 = await fileToBase64(file);
+          media.push({
+            name: file.name,
+            mimeType: file.type,
+            data: base64
+          });
+        }
       } catch (error) {
         console.error("Gagal membaca file:", error);
       }
     }
 
-    // Simpan ke riwayat
+    // Simpan HANYA teks ke riwayat agar ringan & tidak kena limit 4.5MB Vercel
     chatHistory.push({
       role: "user",
-      text: text,
-      media: media
+      text: text || "[Mengirim lampiran media]"
     });
+
+    // Batasi riwayat di browser maksimal 12 pesan terakhir
+    if (chatHistory.length > 12) {
+      chatHistory = chatHistory.slice(-12);
+    }
 
     // Reset form
     messageInput.value = "";
     selectedFiles = [];
-    mediaInput.value = "";
+    if (mediaInput) mediaInput.value = "";
     renderMediaPreview();
 
     // Loading AI
     const loadingMessage = addAiMessage("Sedang mengetik...");
 
     if (sendButton) sendButton.disabled = true;
+
+    // Batas waktu tunggu maksimal 55 detik di browser
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 55000);
 
     try {
       const response = await fetch("/api/chat", {
@@ -83,14 +98,26 @@ if (chatForm && messageInput && chatMessages) {
           text: text,
           history: chatHistory,
           media: media
-        })
+        }),
+        signal: controller.signal
       });
+
+      clearTimeout(timeoutId);
 
       const data = await response.json();
 
-      const reply = data.reply || data.error || "Maaf, AI tidak dapat menjawab saat ini.";
+      if (!response.ok) {
+        const errMsg = data.error || `Gagal terhubung ke server (${response.status})`;
+        loadingMessage.querySelector(".message-text").textContent = "Gangguan: " + errMsg;
+        // Hapus pesan terakhir dari riwayat jika gagal agar tidak merusak urutan chat
+        chatHistory.pop();
+        return;
+      }
 
-      loadingMessage.querySelector(".message-text").textContent = reply;
+      const reply = data.reply || "Maaf, AI tidak dapat menjawab saat ini.";
+
+      // Render teks rapi dengan paragraf & huruf tebal
+      loadingMessage.querySelector(".message-text").innerHTML = formatAiReply(reply);
 
       chatHistory.push({
         role: "ai",
@@ -98,33 +125,81 @@ if (chatForm && messageInput && chatMessages) {
       });
 
     } catch (error) {
+      clearTimeout(timeoutId);
       console.error(error);
+      chatHistory.pop();
 
-      loadingMessage.querySelector(".message-text").textContent =
-        "Terjadi kesalahan saat menghubungi AI.";
+      const errorText = error.name === "AbortError"
+        ? "Gangguan: Waktu tunggu habis, silakan coba kirim ulang."
+        : "Gangguan: Koneksi terputus (" + error.message + ")";
+
+      loadingMessage.querySelector(".message-text").textContent = errorText;
     } finally {
       if (sendButton) sendButton.disabled = false;
       chatMessages.scrollTop = chatMessages.scrollHeight;
     }
   });
 
+  // ====== KOMPRES GAMBAR OTOMATIS AGAR CEPAT DIUPLOAD ======
+  function compressImageToBase64(file, maxWidth = 1024, quality = 0.8) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = (e) => {
+        const img = new Image();
+        img.onload = () => {
+          const canvas = document.createElement("canvas");
+          let width = img.width;
+          let height = img.height;
+
+          if (width > maxWidth) {
+            height = Math.round((height * maxWidth) / width);
+            width = maxWidth;
+          }
+
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext("2d");
+          ctx.drawImage(img, 0, 0, width, height);
+
+          const dataUrl = canvas.toDataURL("image/jpeg", quality);
+          resolve(dataUrl.split(",")[1]);
+        };
+        img.onerror = reject;
+        img.src = e.target.result;
+      };
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+  }
+
   // ====== FILE KE BASE64 ======
   function fileToBase64(file) {
     return new Promise((resolve, reject) => {
       const reader = new FileReader();
-
       reader.onload = () => {
         const result = reader.result;
-
-        // result = "data:image/jpeg;base64,XXXX"
         const base64 = result.split(",")[1];
-
         resolve(base64);
       };
-
       reader.onerror = reject;
       reader.readAsDataURL(file);
     });
+  }
+
+  // ====== RAPIKAN FORMAT TEKS JAWABAN AI ======
+  function formatAiReply(rawText) {
+    // Amankan karakter HTML agar tidak merusak tampilan
+    let safeText = rawText
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;");
+
+    // Ubah **tebal** menjadi <strong>tebal</strong>
+    safeText = safeText.replace(/\*\*(.*?)\*\*/g, "<strong>$1</strong>");
+    // Ubah baris baru menjadi <br>
+    safeText = safeText.replace(/\n/g, "<br>");
+
+    return safeText;
   }
 
   // ====== PESAN USER ======
