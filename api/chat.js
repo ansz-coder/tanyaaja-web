@@ -38,35 +38,11 @@ module.exports = async function handler(req, res) {
   const host = ['generativelanguage', 'googleapis', 'com'].join('.');
   const cleanKey = encodeURIComponent(apiKey.trim());
 
-  let candidateModels = ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash'];
-  try {
-    const listRes = await httpsRequest({
-      hostname: host,
-      path: `/v1beta/models?key=${cleanKey}`,
-      method: 'GET'
-    });
-
-    if (listRes.statusCode === 200 && Array.isArray(listRes.data.models)) {
-      const textModels = listRes.data.models
-        .filter(m => Array.isArray(m.supportedGenerationMethods) && m.supportedGenerationMethods.includes('generateContent'))
-        .map(m => m.name.replace('models/', ''))
-        .filter(name =>
-          name.startsWith('gemini-') &&
-          !name.includes('image') &&
-          !name.includes('audio') &&
-          !name.includes('tts') &&
-          !name.includes('embedding') &&
-          !name.includes('robotics') &&
-          !name.includes('vision') &&
-          !name.includes('computer')
-        );
-
-      if (textModels.length > 0) {
-        textModels.sort((a, b) => b.localeCompare(a));
-        candidateModels = textModels;
-      }
-    }
-  } catch (e) {}
+  const candidateModels = [
+    'gemini-2.5-flash',
+    'gemini-2.5-flash-lite',
+    'gemini-2.0-flash'
+  ];
 
   const mediaParts = Array.isArray(media)
     ? media
@@ -85,7 +61,6 @@ module.exports = async function handler(req, res) {
     contents = [{ role: 'user', parts: [{ text: text || 'Halo' }] }];
   }
 
-  // Lampirkan media ke pesan user paling akhir
   if (mediaParts.length > 0) {
     for (let i = contents.length - 1; i >= 0; i--) {
       if (contents[i].role === 'user') {
@@ -99,7 +74,7 @@ module.exports = async function handler(req, res) {
 
   let lastError = 'Server AI sedang sibuk.';
 
-  for (const model of candidateModels.slice(0, 6)) {
+  for (const model of candidateModels) {
     try {
       const { statusCode, data } = await httpsRequest({
         hostname: host,
