@@ -1,4 +1,4 @@
-const https = require('https');
+      const https = require('https');
 
 function httpsRequest(options, payload = null) {
   return new Promise((resolve, reject) => {
@@ -13,7 +13,7 @@ function httpsRequest(options, payload = null) {
         }
       });
     });
-    req.setTimeout(25000, () => {
+    req.setTimeout(55000, () => {
       req.destroy();
       reject(new Error('TIMEOUT'));
     });
@@ -38,10 +38,10 @@ module.exports = async function handler(req, res) {
   const host = ['generativelanguage', 'googleapis', 'com'].join('.');
   const cleanKey = encodeURIComponent(apiKey.trim());
 
+  // Urutan model tercepat di posisi pertama
   const candidateModels = [
-    'gemini-3.8-flash',
     'gemini-3.5-flash-lite',
-    'gemini-3.0-flash'
+    'gemini-3.8-flash'
   ];
 
   const mediaParts = Array.isArray(media)
@@ -53,7 +53,9 @@ module.exports = async function handler(req, res) {
   let contents = [];
 
   if (Array.isArray(history) && history.length > 0) {
-    contents = history.map(item => ({
+    // Batasi maksimal 12 pesan terakhir agar tetap ringan dan cepat
+    const recentHistory = history.slice(-12);
+    contents = recentHistory.map(item => ({
       role: item.role === 'ai' ? 'model' : 'user',
       parts: [{ text: item.text || ' ' }]
     }));
@@ -70,12 +72,13 @@ module.exports = async function handler(req, res) {
     }
   }
 
+  // Matikan jeda thinking agar balasan instan
   const payload = JSON.stringify({
-  contents,
-  generationConfig: {
-    thinkingConfig: { thinkingLevel: "low" }
-  }
-});
+    contents,
+    generationConfig: {
+      thinkingConfig: { thinkingBudget: 0 }
+    }
+  });
 
   let lastError = 'Server AI sedang sibuk.';
 
