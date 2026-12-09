@@ -186,21 +186,29 @@ if (chatForm && messageInput && chatMessages) {
     });
   }
 
-  // ====== RAPIKAN FORMAT TEKS JAWABAN AI ======
+    // ====== RAPIKAN FORMAT TEKS JAWABAN AI ======
   function formatAiReply(rawText) {
-    // Amankan karakter HTML agar tidak merusak tampilan
+    // 1. Amankan karakter HTML agar tidak merusak tampilan
     let safeText = rawText
       .replace(/&/g, "&amp;")
       .replace(/</g, "&lt;")
       .replace(/>/g, "&gt;");
 
-    // Ubah **tebal** menjadi <strong>tebal</strong>
+    // 2. Ubah judul ### atau ## di awal baris menjadi huruf tebal yang rapi
+    safeText = safeText.replace(/^#{1,6}\s+(.*)$/gm, "<strong>$1</strong>");
+
+    // 3. Ubah teks di antara **bintang ganda** menjadi huruf tebal
     safeText = safeText.replace(/\*\*(.*?)\*\*/g, "<strong>$1</strong>");
-    // Ubah baris baru menjadi <br>
+
+    // 4. Ubah tanda bintang poin (* ) di awal baris menjadi titik bulat (• )
+    safeText = safeText.replace(/^\*\s+/gm, "• ");
+
+    // 5. Ubah baris baru menjadi <br>
     safeText = safeText.replace(/\n/g, "<br>");
 
     return safeText;
   }
+
 
   // ====== PESAN USER ======
   function addUserMessage(text, files = []) {
