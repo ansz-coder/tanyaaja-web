@@ -70,7 +70,12 @@ module.exports = async function handler(req, res) {
     }
   }
 
-  const payload = JSON.stringify({ contents });
+  const payload = JSON.stringify({
+  contents,
+  generationConfig: {
+    thinkingConfig: { thinkingBudget: 0 }
+  }
+});
 
   let lastError = 'Server AI sedang sibuk.';
 
