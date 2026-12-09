@@ -73,7 +73,7 @@ module.exports = async function handler(req, res) {
   const payload = JSON.stringify({
   contents,
   generationConfig: {
-    thinkingConfig: { thinkingLevel: "minimal" }
+    thinkingConfig: { thinkingLevel: "low" }
   }
 });
 
