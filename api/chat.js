@@ -1,4 +1,4 @@
-      const https = require('https');
+  const https = require('https');
 
 function httpsRequest(options, payload = null) {
   return new Promise((resolve, reject) => {
@@ -38,7 +38,6 @@ module.exports = async function handler(req, res) {
   const host = ['generativelanguage', 'googleapis', 'com'].join('.');
   const cleanKey = encodeURIComponent(apiKey.trim());
 
-  // Urutan model tercepat di posisi pertama
   const candidateModels = [
     'gemini-3.5-flash-lite',
     'gemini-3.8-flash'
@@ -53,7 +52,6 @@ module.exports = async function handler(req, res) {
   let contents = [];
 
   if (Array.isArray(history) && history.length > 0) {
-    // Batasi maksimal 12 pesan terakhir agar tetap ringan dan cepat
     const recentHistory = history.slice(-12);
     contents = recentHistory.map(item => ({
       role: item.role === 'ai' ? 'model' : 'user',
@@ -72,12 +70,9 @@ module.exports = async function handler(req, res) {
     }
   }
 
-  // Matikan jeda thinking agar balasan instan
+  // Payload bersih tanpa thinkingConfig agar tidak kena invalid argument
   const payload = JSON.stringify({
-    contents,
-    generationConfig: {
-      thinkingConfig: { thinkingBudget: 0 }
-    }
+    contents
   });
 
   let lastError = 'Server AI sedang sibuk.';
@@ -123,3 +118,4 @@ module.exports = async function handler(req, res) {
 
   return res.status(503).json({ error: lastError });
 };
+    
