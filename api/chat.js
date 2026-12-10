@@ -70,9 +70,12 @@ module.exports = async function handler(req, res) {
     }
   }
 
-  // Payload bersih tanpa thinkingConfig agar tidak kena invalid argument
+  // Aktifkan Google Search agar bisa menjawab berita & data real-time
   const payload = JSON.stringify({
-    contents
+    contents,
+    tools: [
+      { googleSearch: {} }
+    ]
   });
 
   let lastError = 'Server AI sedang sibuk.';
@@ -118,4 +121,3 @@ module.exports = async function handler(req, res) {
 
   return res.status(503).json({ error: lastError });
 };
-    
