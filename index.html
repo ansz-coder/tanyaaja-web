@@ -100,26 +100,39 @@ function drawHist(){
   });
 }
 
+function formatTeks(t){
+  let s=String(t).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+  s=s.replace(/^#{1,6}\s+(.*)$/gm,'<strong>$1</strong>');
+  s=s.replace(/\*\*(.*?)\*\*/g,'<strong>$1</strong>');
+  s=s.replace(/^\*\s+/gm,'• ');
+  return s;
+}
+
 function addMsg(role,txt,media){
   const cw=document.getElementById('chat');
   const w=document.createElement('div');w.className='wrap '+role;
   const b=document.createElement('div');b.className='msg';
   if(Array.isArray(media)){
     media.forEach(m=>{
-      if(m.url&&m.type==='image'){const i=document.createElement('img');i.src=m.url;b.appendChild(i)}
-      else if(m.url&&m.type==='video'){const v=document.createElement('video');v.src=m.url;v.controls=true;b.appendChild(v)}
-      else{const l=document.createElement('span');l.className='lbl';l.textContent=(m.type==='video'?'🎬 ':'🖼️ ')+(m.name||'media');b.appendChild(l);b.appendChild(document.createElement('br'))}
+      if(m.url&&m.type==='image'){const i=document.createElement('img');i.src=m.url;b.appendChild(i);}
+      else if(m.url&&m.type==='video'){const v=document.createElement('video');v.src=m.url;v.controls=true;b.appendChild(v);}
+      else{const l=document.createElement('span');l.className='lbl';l.textContent=(m.type==='video'?'🎬 ':'🖼️ ')+(m.name||'Lampiran');b.appendChild(l);}
     });
   }
-  if(txt)b.appendChild(document.createTextNode(txt));
+  if(txt){
+    if(role==='ai'){const d=document.createElement('div');d.innerHTML=formatTeks(txt);b.appendChild(d);}
+    else{b.appendChild(document.createTextNode(txt));}
+  }
   w.appendChild(b);
   if(role==='ai'&&txt){
     const c=document.createElement('button');c.className='cp';c.textContent='📋 Salin';
-    c.onclick=()=>{navigator.clipboard?.writeText(txt);c.textContent='✓ Tersalin';setTimeout(()=>c.textContent='📋 Salin',1500)};
+    c.onclick=()=>{navigator.clipboard?.writeText(txt);c.textContent='✓ Tersalin';setTimeout(()=>c.textContent='📋 Salin',1500);};
     w.appendChild(c);
   }
   cw.appendChild(w);cw.scrollTop=cw.scrollHeight;return b;
 }
+
+
 
 function drawChat(){
   const cw=document.getElementById('chat');cw.innerHTML='';
