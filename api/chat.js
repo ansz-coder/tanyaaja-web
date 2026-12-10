@@ -1,4 +1,4 @@
-  const https = require('https');
+const https = require('https');
 
 function httpsRequest(options, payload = null) {
   return new Promise((resolve, reject) => {
@@ -21,6 +21,18 @@ function httpsRequest(options, payload = null) {
     if (payload) req.write(payload);
     req.end();
   });
+}
+
+// Deteksi apakah pertanyaan butuh berita/info real-time
+function needsLiveSearch(text) {
+  if (!text) return false;
+  const keywords = [
+    'hari ini', 'terbaru', 'sekarang', 'berita', 'harga', 'ihsg',
+    'cuaca', 'skor', 'jadwal', 'kurs', 'emas', 'crypto', 'bitcoin',
+    '2025', '2026', 'kapan', 'siapa pemenang', 'update', 'viral'
+  ];
+  const lower = text.toLowerCase();
+  return keywords.some(k => lower.includes(k));
 }
 
 module.exports = async function handler(req, res) {
@@ -70,52 +82,62 @@ module.exports = async function handler(req, res) {
     }
   }
 
-  // Aktifkan Google Search agar bisa menjawab berita & data real-time
-  const payload = JSON.stringify({
-    contents,
-    tools: [
-      { googleSearch: {} }
-    ]
-  });
-
+  const useSearch = needsLiveSearch(text);
   let lastError = 'Server AI sedang sibuk.';
 
   for (const model of candidateModels) {
-    try {
-      const { statusCode, data } = await httpsRequest({
-        hostname: host,
-        path: `/v1beta/models/${model}:generateContent?key=${cleanKey}`,
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Content-Length': Buffer.byteLength(payload)
+    // Jika butuh info terkini, coba pakai Google Search dulu; jika gagal/kuota habis, otomatis ulang tanpa Search
+    const searchModes = useSearch ? [true, false] : [false];
+
+    for (const withSearch of searchModes) {
+      try {
+        const bodyObj = { contents };
+        if (withSearch) {
+          bodyObj.tools = [{ googleSearch: {} }];
         }
-      }, payload);
+        const payload = JSON.stringify(bodyObj);
 
-      if (statusCode === 200) {
-        const candidate = Array.isArray(data.candidates) ? data.candidates[0] : null;
-        const parts = Array.isArray(candidate?.content?.parts) ? candidate.content.parts : [];
-        const replyText = parts
-          .filter(p => typeof p.text === 'string' && !p.thought)
-          .map(p => p.text)
-          .join('\n')
-          .trim();
+        const { statusCode, data } = await httpsRequest({
+          hostname: host,
+          path: `/v1beta/models/${model}:generateContent?key=${cleanKey}`,
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'Content-Length': Buffer.byteLength(payload)
+          }
+        }, payload);
 
-        if (replyText) {
-          return res.status(200).json({ reply: replyText });
+        if (statusCode === 200) {
+          const candidate = Array.isArray(data.candidates) ? data.candidates[0] : null;
+          const parts = Array.isArray(candidate?.content?.parts) ? candidate.content.parts : [];
+          const replyText = parts
+            .filter(p => typeof p.text === 'string' && !p.thought)
+            .map(p => p.text)
+            .join('\n')
+            .trim();
+
+          if (replyText) {
+            return res.status(200).json({ reply: replyText });
+          }
+          lastError = `Model ${model} tidak mengembalikan teks.`;
+          continue;
         }
-        lastError = `Model ${model} tidak mengembalikan teks.`;
-        continue;
-      }
 
-      lastError = data.error?.message || `Error HTTP ${statusCode}`;
-      if (statusCode === 400 || statusCode === 401 || statusCode === 403) {
-        break;
+        lastError = data.error?.message || `Error HTTP ${statusCode}`;
+
+        // Jika error karena kuota Google Search habis, langsung lanjut ke percobaan tanpa Search
+        if (withSearch && (statusCode === 429 || statusCode === 400 || statusCode === 403)) {
+          continue;
+        }
+
+        if (statusCode === 400 || statusCode === 401 || statusCode === 403) {
+          break;
+        }
+      } catch (err) {
+        lastError = err.message === 'TIMEOUT'
+          ? 'Server AI terlalu lama merespons, coba ulangi.'
+          : 'Koneksi ke Google gagal: ' + err.message;
       }
-    } catch (err) {
-      lastError = err.message === 'TIMEOUT'
-        ? 'Server AI terlalu lama merespons, coba ulangi.'
-        : 'Koneksi ke Google gagal: ' + err.message;
     }
   }
 
