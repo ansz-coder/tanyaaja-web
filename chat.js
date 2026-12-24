@@ -71,6 +71,9 @@ if (chatForm && messageInput && chatMessages) {
     // Batasi riwayat di browser maksimal 12 pesan terakhir
     if (chatHistory.length > 12) {
       chatHistory = chatHistory.slice(-12);
+      while (chatHistory.length && chatHistory[0].role !== "user") {
+        chatHistory.shift();
+      }
     }
 
     // Reset form
