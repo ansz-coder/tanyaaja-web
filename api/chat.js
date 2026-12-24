@@ -157,7 +157,7 @@ Aturan:
         }
 
         lastError = data.error?.message || `Error HTTP ${statusCode}`;
-
+        console.log('GAGAL', model, 'search=' + withSearch, statusCode, lastError);
         if (withSearch && (statusCode === 429 || statusCode === 400 || statusCode === 403)) {
           continue;
         }
