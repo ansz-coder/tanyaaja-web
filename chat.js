@@ -49,7 +49,11 @@ if (chatForm && messageInput && chatMessages) {
             mimeType: "image/jpeg",
             data: compressedBase64
           });
-        } else {
+         } else {
+          if (file.size > 3 * 1024 * 1024) {
+            addAiMessage("File " + file.name + " terlalu besar (maksimal 3 MB), dilewati.");
+            continue;
+          }
           const base64 = await fileToBase64(file);
           media.push({
             name: file.name,
