@@ -111,7 +111,12 @@ Aturan:
     }
   }
 
-  const useSearch = needsLiveSearch(text);
+  const lastUser = Array.isArray(history)
+    ? [...history].reverse().find(h => h && h.role !== 'ai')
+    : null;
+  const queryText = text || (lastUser && lastUser.text) || '';
+  const useSearch = needsLiveSearch(queryText);
+  console.log('SEARCH?', useSearch, queryText.slice(0, 60));
   let lastError = 'Server AI sedang sibuk.';
 
   for (const model of candidateModels) {
