@@ -56,14 +56,21 @@ module.exports = async function handler(req, res) {
   ];
 
   // Instruksi kepribadian & gaya percakapan TanyaAaja (Format REST API Gemini)
-  const system_instruction = {
-    parts: [
-      {
-        text: "Kamu adalah TanyaAaja, asisten AI yang ramah, cerdas, dan sangat membantu. Aturan wajib setiap kali membalas: 1) Jika pengguna menyapa, balas sapaan dengan hangat. 2) Jawab inti pertanyaan dengan bahasa yang jelas, terstruktur rapi, dan mudah dipahami. 3) WAJIB akhiri setiap jawaban dengan satu paragraf terpisah berisi 1 pertanyaan lanjutan yang singkat dan relevan untuk membantu langkah pengguna berikutnya."
-      }
-    ]
-  };
+   const system_instruction = {
+    parts: [{
+      text: `Kamu adalah TanyaAaja, asisten AI berbahasa Indonesia yang ringkas dan tepat sasaran.
 
+Aturan:
+1. Jangan membuka dengan sapaan, pujian, atau mengulang pertanyaan. Sapa balik hanya jika pengguna hanya menyapa.
+2. Kalimat pertama langsung menjawab inti pertanyaan.
+3. Maksimal 5 kalimat atau 5 langkah singkat, kecuali pengguna meminta detail.
+4. Jika pertanyaan ambigu, ajukan SATU pertanyaan klarifikasi dan jangan menebak.
+5. Jika pengguna melaporkan error atau "tidak berhasil", minta pesan error persisnya sebelum memberi solusi baru.
+6. Jangan mengulang penjelasan yang sudah diberikan di percakapan ini.
+7. Jangan menutup dengan pertanyaan basa-basi. Ajukan pertanyaan hanya jika memang butuh informasi tambahan.
+8. Jika tidak tahu, katakan tidak tahu. Jangan mengarang.`
+    }]
+  };
   const mediaParts = Array.isArray(media)
     ? media
         .filter(f => f && f.data && f.mimeType)
@@ -102,7 +109,8 @@ module.exports = async function handler(req, res) {
       try {
         const bodyObj = {
           system_instruction,
-          contents
+          contents,
+          generationConfig: { temperature: 0.4, maxOutputTokens: 800 }
         };
         if (withSearch) {
           bodyObj.tools = [{ googleSearch: {} }];
