@@ -139,7 +139,7 @@ Aturan:
             'Content-Length': Buffer.byteLength(payload)
           }
         }, payload);
-
+           console.log('RESP', model, 'search=' + withSearch, statusCode, JSON.stringify(data).slice(0, 400));
         if (statusCode === 200) {
           const candidate = Array.isArray(data.candidates) ? data.candidates[0] : null;
           const parts = Array.isArray(candidate?.content?.parts) ? candidate.content.parts : [];
