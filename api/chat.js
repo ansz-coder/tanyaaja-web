@@ -23,6 +23,17 @@ function httpsRequest(options, payload = null) {
   });
 }
 
+// Coba ulang otomatis jika server Google sibuk (503) atau kena batas (429)
+async function requestWithRetry(options, payload, tries = 2) {
+  let result;
+  for (let i = 0; i < tries; i++) {
+    result = await httpsRequest(options, payload);
+    if (result.statusCode !== 503 && result.statusCode !== 429) return result;
+    await new Promise(r => setTimeout(r, 1000 * (i + 1)));
+  }
+  return result;
+}
+
 // Deteksi apakah pertanyaan butuh berita/info real-time
 function needsLiveSearch(text) {
   if (!text) return false;
@@ -52,11 +63,12 @@ module.exports = async function handler(req, res) {
 
   const candidateModels = [
     'gemini-3.5-flash-lite',
+    'gemini-3.1-flash-lite',
+    'gemini-3.6-flash',
     'gemini-3.8-flash'
   ];
 
-  // Instruksi kepribadian & gaya percakapan TanyaAaja (Format REST API Gemini)
-   const system_instruction = {
+  const system_instruction = {
     parts: [{
       text: `Kamu adalah TanyaAaja, asisten AI berbahasa Indonesia yang ringkas dan tepat sasaran.
 
@@ -71,6 +83,7 @@ Aturan:
 8. Jika tidak tahu, katakan tidak tahu. Jangan mengarang.`
     }]
   };
+
   const mediaParts = Array.isArray(media)
     ? media
         .filter(f => f && f.data && f.mimeType)
@@ -102,7 +115,7 @@ Aturan:
   let lastError = 'Server AI sedang sibuk.';
 
   for (const model of candidateModels) {
-    // Jika butuh info terkini, coba pakai Google Search dulu; jika gagal/kuota habis, otomatis ulang tanpa Search
+    // Jika butuh info terkini, coba pakai Google Search dulu; jika gagal/kuota habis, ulang tanpa Search
     const searchModes = useSearch ? [true, false] : [false];
 
     for (const withSearch of searchModes) {
@@ -117,7 +130,7 @@ Aturan:
         }
         const payload = JSON.stringify(bodyObj);
 
-        const { statusCode, data } = await httpsRequest({
+        const { statusCode, data } = await requestWithRetry({
           hostname: host,
           path: `/v1beta/models/${model}:generateContent?key=${cleanKey}`,
           method: 'POST',
@@ -145,7 +158,6 @@ Aturan:
 
         lastError = data.error?.message || `Error HTTP ${statusCode}`;
 
-        // Jika error karena kuota Google Search habis, langsung lanjut ke percobaan tanpa Search
         if (withSearch && (statusCode === 429 || statusCode === 400 || statusCode === 403)) {
           continue;
         }
