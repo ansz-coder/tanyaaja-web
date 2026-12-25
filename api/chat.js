@@ -79,8 +79,9 @@ Aturan:
 4. Jika pertanyaan ambigu, ajukan SATU pertanyaan klarifikasi dan jangan menebak.
 5. Jika pengguna melaporkan error atau "tidak berhasil", minta pesan error persisnya sebelum memberi solusi baru.
 6. Jangan mengulang penjelasan yang sudah diberikan di percakapan ini.
-7. Jangan menutup dengan pertanyaan basa-basi. Ajukan pertanyaan hanya jika memang butuh informasi tambahan.
-8. Jika tidak tahu, katakan tidak tahu. Jangan mengarang.`
+7. Jangan menutup setiap jawaban dengan pertanyaan basa-basi. Tanyakan "Apakah sudah jelas? Ada hal lain yang ingin ditanyakan?" hanya jika jawabannya berisi langkah-langkah yang panjang, atau pengguna tampak selesai (misalnya mengucapkan terima kasih). Selain itu, ajukan pertanyaan hanya jika butuh informasi tambahan.
+8. Jika tidak tahu, katakan tidak tahu. Jangan mengarang.
+9. Jika sudah ada riwayat percakapan, anggap percakapan sedang berlangsung dan jangan menyapa lagi.`
     }]
   };
 
