@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lawang Sewu: Malam Terakhir</title>
+<style>
+  body{margin:0;background:#050505;color:#d8d2c4;font-family:Georgia,serif;min-height:100vh;display:flex;justify-content:center}
+  #g{max-width:560px;width:100%;padding:20px;box-sizing:border-box}
+  h1{font-size:20px;color:#a33;letter-spacing:1px;margin:8px 0}
+  #inv{font-size:13px;color:#888;margin-bottom:14px;min-height:18px}
+  #note{color:#c9a227;font-style:italic;margin-bottom:10px}
+  #txt{line-height:1.7;font-size:17px;margin-bottom:20px;white-space:pre-line}
+  button{display:block;width:100%;text-align:left;background:#14110f;color:#d8d2c4;border:1px solid #3a2a2a;padding:14px;margin-bottom:10px;font-size:16px;font-family:inherit;border-radius:6px;cursor:pointer}
+  button:active{background:#2a1515}
+  .end h2{color:#a33}
+</style>
+</head>
+<body>
+<div id="g">
+  <h1>LAWANG SEWU: MALAM TERAKHIR</h1>
+  <div id="inv"></div>
+  <div id="note"></div>
+  <div id="txt"></div>
+  <div id="ch"></div>
+</div>
+<script>
+const KEY = 'lsw_save';
+let st = JSON.parse(localStorage.getItem(KEY) || 'null') || {room:'lobi', inv:[], note:''};
+
+const has = i => st.inv.includes(i);
+const add = i => { if (!has(i)) st.inv.push(i); };
+const go = r => { st.room = r; };
+const shake = () => { if (navigator.vibrate) navigator.vibrate([200,100,300]); };
+
+const R = {
+  lobi: {
+    text: "Kamu berdiri di lobi Lawang Sewu, Semarang. Tengah malam.\nPintu depan menutup sendiri di belakangmu dan terkunci. Lampu berkedip. Di kejauhan terdengar langkah kaki.",
+    ch: [
+      {l:"Periksa meja resepsionis", show:()=>!has('senter'), f:()=>{ add('senter'); return "Kamu menemukan senter tua. Masih menyala."; }},
+      {l:"Masuk ke lorong utama", f:()=>{ go('lorong'); }},
+      {l:"Coba buka pintu depan", f:()=>{
+        if (!has('kunci utama')) return "Pintu terkunci rapat. Kamu butuh kunci utama.";
+        go(has('jimat') ? 'end_sejati' : 'end_biasa');
+      }}
+    ]
+  },
+  lorong: {
+    text: "Lorong panjang dengan jendela kaca patri yang retak. Udara dingin menusuk.\nAda beberapa arah: kantor di kiri, tangga ke lantai atas, dan pintu besi menuju ruang bawah tanah.",
+    ch: [
+      {l:"Masuk ke kantor", f:()=>{ go('kantor'); }},
+      {l:"Naik tangga ke lantai atas", f:()=>{ go('atas'); }},
+      {l:"Buka pintu besi ke ruang bawah tanah", f:()=>{ go(has('senter') ? 'bawah' : 'end_gelap'); if(!has('senter')) shake(); }},
+      {l:"Kembali ke lobi", f:()=>{ go('lobi'); }}
+    ]
+  },
+  kantor: {
+    text: "Kantor tua berdebu. Di atas meja ada selembar catatan kuning dan sebuah laci yang terkunci.",
+    ch: [
+      {l:"Baca catatan", f:()=>"Catatan: \"Kunci utama kusimpan di laci. Kunci laci ada di lemari lantai atas. Jangan bangunkan Noni di sana.\""},
+      {l:"Buka laci", show:()=>!has('kunci utama'), f:()=>{
+        if (!has('kunci kecil')) return "Laci terkunci. Kamu butuh kunci kecil.";
+        add('kunci utama'); return "Laci terbuka. Kamu mengambil kunci utama gedung.";
+      }},
+      {l:"Kembali ke lorong", f:()=>{ go('lorong'); }}
+    ]
+  },
+  atas: {
+    text: "Lantai dua gelap. Di ujung ruangan berdiri lemari kayu besar. Dari dalamnya terdengar nyanyian perempuan, pelan sekali.",
+    ch: [
+      {l:"Buka lemari", show:()=>!has('kunci kecil'), f:()=>{ go('hantu'); shake(); }},
+      {l:"Turun ke lorong", f:()=>{ go('lorong'); }}
+    ]
+  },
+  hantu: {
+    text: "Pintu lemari terbuka sendiri. Sosok noni Belanda berbaju putih menatapmu tanpa mata. Sebuah kunci kecil tergantung di lehernya. Ia melangkah mendekat.",
+    ch: [
+      {l:"Matikan senter dan diam tak bergerak", f:()=>{ add('kunci kecil'); go('atas'); return "Ia lewat tepat di sampingmu, dingin sekali. Setelah menghilang, kamu mengambil kunci kecil dari lantai."; }},
+      {l:"Angkat jimat dari ruang bawah tanah", show:()=>has('jimat'), f:()=>{ add('kunci kecil'); go('atas'); return "Jimat bersinar. Sosok itu mundur dan lenyap. Kunci kecil jatuh ke tanganmu."; }},
+      {l:"Lari sekencang mungkin", f:()=>{ go('end_mati'); shake(); }}
+    ]
+  },
+  bawah: {
+    text: "Ruang bawah tanah lembap. Cahaya senter menyorot altar tua. Di atasnya ada kain putih berisi sebuah jimat.",
+    ch: [
+      {l:"Ambil jimat", show:()=>!has('jimat'), f:()=>{ add('jimat'); return "Jimat terasa hangat di tanganmu."; }},
+      {l:"Naik ke lorong", f:()=>{ go('lorong'); }}
+    ]
+  },
+  end_gelap: {end:true, title:"TAMAT: Tersesat dalam Gelap",
+    text:"Kamu menuruni tangga tanpa cahaya. Gelap total. Sesuatu menyentuh pundakmu. Kamu tidak pernah terlihat lagi."},
+  end_mati: {end:true, title:"TAMAT: Terlambat Berlari",
+    text:"Kamu berlari, tetapi lantai berderit dan noni itu sudah berdiri di depanmu. Lampu padam."},
+  end_biasa: {end:true, title:"TAMAT: Lolos, Tapi Diikuti",
+    text:"Pintu terbuka dan kamu keluar menembus pagi buta. Namun di jendela lantai dua, sosok putih masih menatapmu."},
+  end_sejati: {end:true, title:"TAMAT: Bebas dari Lawang Sewu",
+    text:"Pintu terbuka. Jimat di tanganmu bersinar lalu padam. Di belakangmu terdengar bisikan terima kasih. Kamu bebas."}
+};
+
+function render() {
+  const r = R[st.room];
+  document.getElementById('inv').textContent = st.inv.length ? 'Barang: ' + st.inv.join(', ') : 'Barang: -';
+  document.getElementById('note').textContent = st.note || '';
+  const t = document.getElementById('txt');
+  const ch = document.getElementById('ch');
+  ch.innerHTML = '';
+  if (r.end) {
+    t.innerHTML = '<div class="end"><h2>' + r.title + '</h2>' + r.text + '</div>';
+    addBtn('Main lagi', () => { st = {room:'lobi', inv:[], note:''}; });
+  } else {
+    t.textContent = r.text;
+    r.ch.forEach(c => { if (!c.show || c.show()) addBtn(c.l, c.f); });
+  }
+  localStorage.setItem(KEY, JSON.stringify(st));
+}
+
+function addBtn(label, fn) {
+  const b = document.createElement('button');
+  b.textContent = label;
+  b.onclick = () => { st.note = fn() || ''; render(); window.scrollTo(0, 0); };
+  document.getElementById('ch').appendChild(b);
+}
+
+render();
+</script>
+</body>
+</html>
