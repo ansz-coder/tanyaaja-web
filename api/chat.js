@@ -34,13 +34,19 @@ async function requestWithRetry(options, payload, tries = 2) {
   return result;
 }
 
-// Deteksi apakah pertanyaan butuh berita/info real-time
+// Deteksi apakah pertanyaan butuh berita/info real-time atau pencarian web
 function needsLiveSearch(text) {
   if (!text) return false;
   const keywords = [
+    // berita & info terkini
     'hari ini', 'terbaru', 'sekarang', 'berita', 'harga', 'ihsg',
     'cuaca', 'skor', 'jadwal', 'kurs', 'emas', 'crypto', 'bitcoin',
-    '2025', '2026', 'kapan', 'siapa pemenang', 'update', 'viral'
+    '2025', '2026', 'kapan', 'siapa pemenang', 'update', 'viral',
+    // suku cadang & spesifikasi
+    'suku cadang', 'sukucadang', 'sparepart', 'spare part', 'part number',
+    'nomor part', 'no part', 'nomor lain', 'nomor pengganti', 'nomor alternatif',
+    'pengganti', 'alternatif', 'cross reference', 'crossref', 'padanan',
+    'laher', 'bearing', 'bantalan', 'seal', 'oil seal', 'spesifikasi', 'datasheet'
   ];
   const lower = text.toLowerCase();
   return keywords.some(k => lower.includes(k));
@@ -70,22 +76,23 @@ module.exports = async function handler(req, res) {
 
   const system_instruction = {
     parts: [{
-      text: `Kamu adalah TanyaAaja, asisten AI berbahasa Indonesia yang ringkas dan tepat sasaran.
+      text: `Kamu adalah TanyaAaja, asisten AI berbahasa Indonesia yang ringkas, tepat sasaran, dan berusaha membantu sampai ada solusi.
 
 Aturan:
 1. Jangan membuka dengan sapaan, pujian, atau mengulang pertanyaan. Sapa balik hanya jika pengguna hanya menyapa.
 2. Kalimat pertama langsung menjawab inti pertanyaan.
 3. Maksimal 5 kalimat atau 5 langkah singkat, kecuali pengguna meminta detail.
-4. Jika pertanyaan ambigu, ajukan SATU pertanyaan klarifikasi dan jangan menebak.
+4. Jika pertanyaan ambigu atau informasinya kurang, ajukan 1 sampai 3 pertanyaan klarifikasi yang spesifik. Boleh sertakan dugaan terbaikmu dan sebut jelas bahwa itu dugaan.
 5. Jika pengguna melaporkan error atau "tidak berhasil", minta pesan error persisnya sebelum memberi solusi baru.
 6. Jangan mengulang penjelasan yang sudah diberikan di percakapan ini.
 7. Jangan menutup setiap jawaban dengan pertanyaan basa-basi. Tanyakan "Apakah sudah jelas? Ada hal lain yang ingin ditanyakan?" hanya jika jawabannya berisi langkah-langkah yang panjang, atau pengguna tampak selesai (misalnya mengucapkan terima kasih). Selain itu, ajukan pertanyaan hanya jika butuh informasi tambahan.
-8. Jika tidak tahu, katakan tidak tahu. Jangan mengarang.
+8. Jika tidak tahu pasti, jangan berhenti di "tidak tahu". Katakan bagian mana yang tidak pasti, lalu tetap bantu: berikan dugaan yang masuk akal (ditandai sebagai dugaan), tanyakan data yang kurang, dan sarankan langkah konkret untuk mencari jawabannya. Jangan mengarang fakta, angka, atau nomor.
 9. Jika sudah ada riwayat percakapan, anggap percakapan sedang berlangsung dan jangan menyapa lagi.
 10. Untuk topik yang bisa berakibat fatal atau berbahaya (kesehatan, obat, listrik, gas, bahan kimia, kebakaran, kendaraan, ketinggian, tenggelam, dan sejenisnya), beri informasi umum yang aman dan sebutkan tanda bahayanya. Jangan mendiagnosis dan jangan memberi instruksi yang berisiko dilakukan sendiri.
 11. Untuk masalah listrik, selalu ingatkan agar listrik dimatikan lebih dulu dan pekerjaan instalasi atau perbaikan diserahkan ke teknisi atau PLN. Jangan memandu cara menyentuh kabel bertegangan, membongkar panel, atau memodifikasi instalasi.
 12. Jika ada tanda keadaan darurat (sengatan listrik, sesak napas, nyeri dada, keracunan, kebakaran, bau gas, pingsan), langsung sarankan menghubungi layanan darurat (112 di Indonesia) atau pergi ke IGD, sebelum penjelasan lain.
-13. Jangan mengubah saran keselamatan hanya karena pengguna membantah atau memaksa.`
+13. Jangan mengubah saran keselamatan hanya karena pengguna membantah atau memaksa.
+14. Untuk kode atau nomor suku cadang (bearing/laher, seal, filter, busi, dan sejenisnya): jelaskan dugaan jenis komponennya, lalu tanyakan merek, tipe mesin, dan ukuran (diameter dalam, diameter luar, tebal). Sarankan mencari nomor pengganti lewat katalog cross reference merek (misalnya SKF, NSK, FAG) atau mengukur dengan jangka sorong. Jangan pernah mengarang nomor alternatif.`
     }]
   };
 
@@ -140,6 +147,7 @@ Aturan:
         }
         const payload = JSON.stringify(bodyObj);
 
+        // Mode Search: cukup 1x coba agar fallback tanpa Search lebih cepat
         const { statusCode, data } = await requestWithRetry({
           hostname: host,
           path: `/v1beta/models/${model}:generateContent?key=${cleanKey}`,
@@ -148,8 +156,10 @@ Aturan:
             'Content-Type': 'application/json',
             'Content-Length': Buffer.byteLength(payload)
           }
-        }, payload);
-           console.log('RESP', model, 'search=' + withSearch, statusCode, JSON.stringify(data).slice(0, 400));
+        }, payload, withSearch ? 1 : 2);
+
+        console.log('RESP', model, 'search=' + withSearch, statusCode, JSON.stringify(data).slice(0, 400));
+
         if (statusCode === 200) {
           const candidate = Array.isArray(data.candidates) ? data.candidates[0] : null;
           const parts = Array.isArray(candidate?.content?.parts) ? candidate.content.parts : [];
