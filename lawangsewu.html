@@ -5,22 +5,39 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Lawang Sewu: Malam Terakhir</title>
 <style>
-  body{margin:0;background:#050505;color:#d8d2c4;font-family:Georgia,serif;min-height:100vh;display:flex;justify-content:center}
-  #g{max-width:560px;width:100%;padding:20px;box-sizing:border-box}
-  h1{font-size:20px;color:#a33;letter-spacing:1px;margin:8px 0}
+  body{margin:0;background:#050505;color:#d8d2c4;font-family:Georgia,serif;min-height:100vh;display:flex;justify-content:center;transition:background 1s}
+  #fog{position:fixed;inset:0;pointer-events:none;z-index:1;
+    background:radial-gradient(ellipse at 20% 80%,rgba(200,200,200,.12),transparent 60%),
+               radial-gradient(ellipse at 80% 30%,rgba(200,200,200,.09),transparent 55%);
+    animation:drift 14s ease-in-out infinite alternate}
+  @keyframes drift{from{transform:translateX(-4%) scale(1.1)}to{transform:translateX(4%) scale(1.25)}}
+  #vig{position:fixed;inset:0;pointer-events:none;z-index:3;
+    background:radial-gradient(ellipse at center,transparent 40%,rgba(0,0,0,.88) 100%)}
+  #g{position:relative;z-index:2;max-width:560px;width:100%;padding:20px;box-sizing:border-box;animation:flick 7s infinite}
+  @keyframes flick{0%,90%,100%{opacity:1}92%{opacity:.5}94%{opacity:1}97%{opacity:.7}}
+  h1{font-size:20px;color:#a33;letter-spacing:1px;margin:8px 0;text-shadow:0 0 8px #600}
   #inv{font-size:13px;color:#888;margin-bottom:14px;min-height:18px}
   #note{color:#c9a227;font-style:italic;margin-bottom:10px}
   #txt{line-height:1.7;font-size:17px;margin-bottom:20px;white-space:pre-line}
-  button{display:block;width:100%;text-align:left;background:#14110f;color:#d8d2c4;border:1px solid #3a2a2a;padding:14px;margin-bottom:10px;font-size:16px;font-family:inherit;border-radius:6px;cursor:pointer}
+  #ghost{font-size:90px;text-align:center;filter:drop-shadow(0 0 20px #fff);animation:appear 1.5s ease-out}
+  @keyframes appear{from{opacity:0;transform:scale(.3)}to{opacity:1;transform:scale(1)}}
+  .fade{animation:fade .9s}
+  @keyframes fade{from{opacity:0}to{opacity:1}}
+  .scare{animation:flash .7s}
+  @keyframes flash{0%{background:#7a0000}25%{background:#000}50%{background:#5a0000}100%{background:#000}}
+  button{display:block;width:100%;text-align:left;background:rgba(20,17,15,.85);color:#d8d2c4;border:1px solid #3a2a2a;padding:14px;margin-bottom:10px;font-size:16px;font-family:inherit;border-radius:6px;cursor:pointer}
   button:active{background:#2a1515}
-  .end h2{color:#a33}
+  .end h2{color:#c33;text-shadow:0 0 10px #800}
 </style>
 </head>
 <body>
+<div id="fog"></div>
+<div id="vig"></div>
 <div id="g">
   <h1>LAWANG SEWU: MALAM TERAKHIR</h1>
   <div id="inv"></div>
   <div id="note"></div>
+  <div id="ghostbox"></div>
   <div id="txt"></div>
   <div id="ch"></div>
 </div>
@@ -31,10 +48,28 @@ let st = JSON.parse(localStorage.getItem(KEY) || 'null') || {room:'lobi', inv:[]
 const has = i => st.inv.includes(i);
 const add = i => { if (!has(i)) st.inv.push(i); };
 const go = r => { st.room = r; };
-const shake = () => { if (navigator.vibrate) navigator.vibrate([200,100,300]); };
+
+function sfx() {
+  try {
+    const a = new (window.AudioContext || window.webkitAudioContext)();
+    const o = a.createOscillator(), g = a.createGain();
+    o.type = 'sawtooth'; o.frequency.value = 55;
+    g.gain.setValueAtTime(0.25, a.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, a.currentTime + 1.2);
+    o.connect(g); g.connect(a.destination);
+    o.start(); o.stop(a.currentTime + 1.2);
+  } catch (e) {}
+}
+function shake() {
+  if (navigator.vibrate) navigator.vibrate([200,100,300]);
+  sfx();
+  document.body.classList.remove('scare');
+  void document.body.offsetWidth;
+  document.body.classList.add('scare');
+}
 
 const R = {
-  lobi: {
+  lobi: { bg:'linear-gradient(#0b0a08,#1a1408)',
     text: "Kamu berdiri di lobi Lawang Sewu, Semarang. Tengah malam.\nPintu depan menutup sendiri di belakangmu dan terkunci. Lampu berkedip. Di kejauhan terdengar langkah kaki.",
     ch: [
       {l:"Periksa meja resepsionis", show:()=>!has('senter'), f:()=>{ add('senter'); return "Kamu menemukan senter tua. Masih menyala."; }},
@@ -45,7 +80,7 @@ const R = {
       }}
     ]
   },
-  lorong: {
+  lorong: { bg:'linear-gradient(#050810,#0d1020)',
     text: "Lorong panjang dengan jendela kaca patri yang retak. Udara dingin menusuk.\nAda beberapa arah: kantor di kiri, tangga ke lantai atas, dan pintu besi menuju ruang bawah tanah.",
     ch: [
       {l:"Masuk ke kantor", f:()=>{ go('kantor'); }},
@@ -54,7 +89,7 @@ const R = {
       {l:"Kembali ke lobi", f:()=>{ go('lobi'); }}
     ]
   },
-  kantor: {
+  kantor: { bg:'linear-gradient(#120d05,#241a08)',
     text: "Kantor tua berdebu. Di atas meja ada selembar catatan kuning dan sebuah laci yang terkunci.",
     ch: [
       {l:"Baca catatan", f:()=>"Catatan: \"Kunci utama kusimpan di laci. Kunci laci ada di lemari lantai atas. Jangan bangunkan Noni di sana.\""},
@@ -65,14 +100,14 @@ const R = {
       {l:"Kembali ke lorong", f:()=>{ go('lorong'); }}
     ]
   },
-  atas: {
+  atas: { bg:'linear-gradient(#08040f,#150a22)',
     text: "Lantai dua gelap. Di ujung ruangan berdiri lemari kayu besar. Dari dalamnya terdengar nyanyian perempuan, pelan sekali.",
     ch: [
       {l:"Buka lemari", show:()=>!has('kunci kecil'), f:()=>{ go('hantu'); shake(); }},
       {l:"Turun ke lorong", f:()=>{ go('lorong'); }}
     ]
   },
-  hantu: {
+  hantu: { bg:'linear-gradient(#150000,#000)', ghost:true,
     text: "Pintu lemari terbuka sendiri. Sosok noni Belanda berbaju putih menatapmu tanpa mata. Sebuah kunci kecil tergantung di lehernya. Ia melangkah mendekat.",
     ch: [
       {l:"Matikan senter dan diam tak bergerak", f:()=>{ add('kunci kecil'); go('atas'); return "Ia lewat tepat di sampingmu, dingin sekali. Setelah menghilang, kamu mengambil kunci kecil dari lantai."; }},
@@ -80,27 +115,29 @@ const R = {
       {l:"Lari sekencang mungkin", f:()=>{ go('end_mati'); shake(); }}
     ]
   },
-  bawah: {
+  bawah: { bg:'linear-gradient(#000,#0a1210)',
     text: "Ruang bawah tanah lembap. Cahaya senter menyorot altar tua. Di atasnya ada kain putih berisi sebuah jimat.",
     ch: [
       {l:"Ambil jimat", show:()=>!has('jimat'), f:()=>{ add('jimat'); return "Jimat terasa hangat di tanganmu."; }},
       {l:"Naik ke lorong", f:()=>{ go('lorong'); }}
     ]
   },
-  end_gelap: {end:true, title:"TAMAT: Tersesat dalam Gelap",
+  end_gelap: {end:true, bg:'#000', title:"TAMAT: Tersesat dalam Gelap",
     text:"Kamu menuruni tangga tanpa cahaya. Gelap total. Sesuatu menyentuh pundakmu. Kamu tidak pernah terlihat lagi."},
-  end_mati: {end:true, title:"TAMAT: Terlambat Berlari",
+  end_mati: {end:true, bg:'#140000', title:"TAMAT: Terlambat Berlari",
     text:"Kamu berlari, tetapi lantai berderit dan noni itu sudah berdiri di depanmu. Lampu padam."},
-  end_biasa: {end:true, title:"TAMAT: Lolos, Tapi Diikuti",
+  end_biasa: {end:true, bg:'linear-gradient(#1a1a22,#2a2a35)', title:"TAMAT: Lolos, Tapi Diikuti",
     text:"Pintu terbuka dan kamu keluar menembus pagi buta. Namun di jendela lantai dua, sosok putih masih menatapmu."},
-  end_sejati: {end:true, title:"TAMAT: Bebas dari Lawang Sewu",
+  end_sejati: {end:true, bg:'linear-gradient(#10202a,#3a4a5a)', title:"TAMAT: Bebas dari Lawang Sewu",
     text:"Pintu terbuka. Jimat di tanganmu bersinar lalu padam. Di belakangmu terdengar bisikan terima kasih. Kamu bebas."}
 };
 
 function render() {
   const r = R[st.room];
+  document.body.style.background = r.bg || '#050505';
   document.getElementById('inv').textContent = st.inv.length ? 'Barang: ' + st.inv.join(', ') : 'Barang: -';
   document.getElementById('note').textContent = st.note || '';
+  document.getElementById('ghostbox').innerHTML = r.ghost ? '<div id="ghost">👻</div>' : '';
   const t = document.getElementById('txt');
   const ch = document.getElementById('ch');
   ch.innerHTML = '';
@@ -111,6 +148,7 @@ function render() {
     t.textContent = r.text;
     r.ch.forEach(c => { if (!c.show || c.show()) addBtn(c.l, c.f); });
   }
+  t.classList.remove('fade'); void t.offsetWidth; t.classList.add('fade');
   localStorage.setItem(KEY, JSON.stringify(st));
 }
 
