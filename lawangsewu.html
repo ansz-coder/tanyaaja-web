@@ -138,7 +138,7 @@ function render() {
   document.body.style.background = r.bg || '#050505';
   document.getElementById('inv').textContent = st.inv.length ? 'Barang: ' + st.inv.join(', ') : 'Barang: -';
   document.getElementById('note').textContent = st.note || '';
- document.getElementById('ghostbox').innerHTML = r.ghost ? '<img id="ghost" src="noni.jpg" alt="" onerror="this.outerHTML=\'<div id=ghost>👻</div>\'">' : '';
+  document.getElementById('ghostbox').innerHTML = r.ghost ? '<img id="ghost" src="noni.jpg" alt="" onerror="this.outerHTML=\'<div id=ghost>👻</div>\'">' : '';
   const t = document.getElementById('txt');
   const ch = document.getElementById('ch');
   ch.innerHTML = '';
