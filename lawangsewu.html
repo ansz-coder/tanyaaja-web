@@ -16,7 +16,7 @@
   #g{position:relative;z-index:2;max-width:560px;width:100%;padding:20px;box-sizing:border-box;animation:flick 7s infinite}
   @keyframes flick{0%,90%,100%{opacity:1}92%{opacity:.5}94%{opacity:1}97%{opacity:.7}}
   h1{font-size:20px;color:#a33;letter-spacing:1px;margin:8px 0;text-shadow:0 0 8px #600}
-  #inv{font-size:13px;color:#888;margin-bottom:14px;min-height:18px}
+  #inv{font-size:13px;color:#aaa;margin-bottom:14px;min-height:18px}
   #note{color:#c9a227;font-style:italic;margin-bottom:10px}
   #txt{line-height:1.7;font-size:17px;margin-bottom:20px;white-space:pre-line}
   #ghost{font-size:90px;text-align:center;filter:drop-shadow(0 0 20px #fff);animation:appear 1.5s ease-out}
@@ -43,7 +43,7 @@
   <div id="ch"></div>
 </div>
 <script>
-const KEY = 'lsw_save';
+const KEY = 'lsw_save2';
 let st = JSON.parse(localStorage.getItem(KEY) || 'null') || {room:'lobi', inv:[], note:''};
 
 const has = i => st.inv.includes(i);
@@ -70,27 +70,28 @@ function shake() {
 }
 
 const R = {
-  lobi: { bg:'linear-gradient(#0b0a08,#1a1408)',
+  lobi: { bg:'linear-gradient(#0b0a08,#1a1408)', img:'lobi.jpg',
     text: "Kamu berdiri di lobi Lawang Sewu, Semarang. Tengah malam.\nPintu depan menutup sendiri di belakangmu dan terkunci. Lampu berkedip. Di kejauhan terdengar langkah kaki.",
     ch: [
       {l:"Periksa meja resepsionis", show:()=>!has('senter'), f:()=>{ add('senter'); return "Kamu menemukan senter tua. Masih menyala."; }},
       {l:"Masuk ke lorong utama", f:()=>{ go('lorong'); }},
       {l:"Coba buka pintu depan", f:()=>{
         if (!has('kunci utama')) return "Pintu terkunci rapat. Kamu butuh kunci utama.";
-        go(has('jimat') ? 'end_sejati' : 'end_biasa');
+        go(has('restu noni') ? 'end_rahasia' : (has('jimat') ? 'end_sejati' : 'end_biasa'));
       }}
     ]
   },
-  lorong: { bg:'linear-gradient(#050810,#0d1020)',
-    text: "Lorong panjang dengan jendela kaca patri yang retak. Udara dingin menusuk.\nAda beberapa arah: kantor di kiri, tangga ke lantai atas, dan pintu besi menuju ruang bawah tanah.",
+  lorong: { bg:'linear-gradient(#050810,#0d1020)', img:'lorong.jpg',
+    text: "Lorong panjang dengan jendela kaca patri yang retak. Udara dingin menusuk.\nAda beberapa arah: kantor di kiri, ruang arsip di kanan, tangga ke lantai atas, dan pintu besi menuju ruang bawah tanah.",
     ch: [
       {l:"Masuk ke kantor", f:()=>{ go('kantor'); }},
+      {l:"Masuk ke ruang arsip", f:()=>{ go('arsip'); }},
       {l:"Naik tangga ke lantai atas", f:()=>{ go('atas'); }},
       {l:"Buka pintu besi ke ruang bawah tanah", f:()=>{ go(has('senter') ? 'bawah' : 'end_gelap'); if(!has('senter')) shake(); }},
       {l:"Kembali ke lobi", f:()=>{ go('lobi'); }}
     ]
   },
-  kantor: { bg:'linear-gradient(#120d05,#241a08)',
+  kantor: { bg:'linear-gradient(#120d05,#241a08)', img:'kantor.jpg',
     text: "Kantor tua berdebu. Di atas meja ada selembar catatan kuning dan sebuah laci yang terkunci.",
     ch: [
       {l:"Baca catatan", f:()=>"Catatan: \"Kunci utama kusimpan di laci. Kunci laci ada di lemari lantai atas. Jangan bangunkan Noni di sana.\""},
@@ -101,22 +102,43 @@ const R = {
       {l:"Kembali ke lorong", f:()=>{ go('lorong'); }}
     ]
   },
-  atas: { bg:'linear-gradient(#08040f,#150a22)',
-    text: "Lantai dua gelap. Di ujung ruangan berdiri lemari kayu besar. Dari dalamnya terdengar nyanyian perempuan, pelan sekali.",
+  arsip: { bg:'linear-gradient(#0a0a0a,#1a1a14)', img:'arsip.jpg',
+    text: "Ruang arsip penuh rak berisi map lapuk. Di sudut ruangan ada brankas besi tua dengan kunci angka empat digit. Di atasnya tertulis tangan: \"Tahun ia dibangun, tahun ia kembali.\"",
+    ch: [
+      {l:"Putar kode brankas", show:()=>!has('foto lama'), f:()=>{
+        const k = prompt('Masukkan kode 4 angka:');
+        if (k === null) return;
+        if (k.trim() === '1907') { add('foto lama'); return "Klik! Brankas terbuka. Di dalamnya ada foto lama seorang perempuan muda berbaju putih, tertulis \"Noni, 1907\"."; }
+        return "Kode salah. Brankas tetap terkunci.";
+      }},
+      {l:"Kembali ke lorong", f:()=>{ go('lorong'); }}
+    ]
+  },
+  atas: { bg:'linear-gradient(#08040f,#150a22)', img:'atas.jpg',
+    text: "Lantai dua gelap. Di ujung ruangan berdiri lemari kayu besar. Dari dalamnya terdengar nyanyian perempuan, pelan sekali. Sebuah tangga besi berkarat menuju menara air di atas.",
     ch: [
       {l:"Buka lemari", show:()=>!has('kunci kecil'), f:()=>{ go('hantu'); shake(); }},
+      {l:"Naik tangga besi ke menara air", f:()=>{ go('menara'); }},
       {l:"Turun ke lorong", f:()=>{ go('lorong'); }}
+    ]
+  },
+  menara: { bg:'linear-gradient(#0a1020,#1a2a40)', img:'menara.jpg',
+    text: "Angin malam bertiup kencang di menara air. Kota Semarang terlihat gelap dari atas. Di dinding tangki ada plakat tembaga yang berkarat.",
+    ch: [
+      {l:"Baca plakat", f:()=>"Plakat: \"Gedung ini selesai dibangun pada tahun 1907.\""},
+      {l:"Turun ke lantai dua", f:()=>{ go('atas'); }}
     ]
   },
   hantu: { bg:'linear-gradient(#150000,#000)', ghost:true,
     text: "Pintu lemari terbuka sendiri. Sosok noni Belanda berbaju putih menatapmu tanpa mata. Sebuah kunci kecil tergantung di lehernya. Ia melangkah mendekat.",
     ch: [
+      {l:"Perlihatkan foto lama", show:()=>has('foto lama'), f:()=>{ add('kunci kecil'); add('restu noni'); go('atas'); return "Ia berhenti dan menatap foto itu. Wajahnya melembut, lalu ia menyerahkan kunci kecil dan menghilang sambil tersenyum."; }},
       {l:"Matikan senter dan diam tak bergerak", f:()=>{ add('kunci kecil'); go('atas'); return "Ia lewat tepat di sampingmu, dingin sekali. Setelah menghilang, kamu mengambil kunci kecil dari lantai."; }},
       {l:"Angkat jimat dari ruang bawah tanah", show:()=>has('jimat'), f:()=>{ add('kunci kecil'); go('atas'); return "Jimat bersinar. Sosok itu mundur dan lenyap. Kunci kecil jatuh ke tanganmu."; }},
       {l:"Lari sekencang mungkin", f:()=>{ go('end_mati'); shake(); }}
     ]
   },
-  bawah: { bg:'linear-gradient(#000,#0a1210)',
+  bawah: { bg:'linear-gradient(#000,#0a1210)', img:'bawah.jpg',
     text: "Ruang bawah tanah lembap. Cahaya senter menyorot altar tua. Di atasnya ada kain putih berisi sebuah jimat.",
     ch: [
       {l:"Ambil jimat", show:()=>!has('jimat'), f:()=>{ add('jimat'); return "Jimat terasa hangat di tanganmu."; }},
@@ -130,12 +152,18 @@ const R = {
   end_biasa: {end:true, bg:'linear-gradient(#1a1a22,#2a2a35)', title:"TAMAT: Lolos, Tapi Diikuti",
     text:"Pintu terbuka dan kamu keluar menembus pagi buta. Namun di jendela lantai dua, sosok putih masih menatapmu."},
   end_sejati: {end:true, bg:'linear-gradient(#10202a,#3a4a5a)', title:"TAMAT: Bebas dari Lawang Sewu",
-    text:"Pintu terbuka. Jimat di tanganmu bersinar lalu padam. Di belakangmu terdengar bisikan terima kasih. Kamu bebas."}
+    text:"Pintu terbuka. Jimat di tanganmu bersinar lalu padam. Di belakangmu terdengar bisikan terima kasih. Kamu bebas."},
+  end_rahasia: {end:true, bg:'linear-gradient(#2a2010,#6a5a40)', title:"TAMAT RAHASIA: Restu sang Noni",
+    text:"Pintu terbuka sendiri sebelum kamu menyentuhnya. Di jendela lantai dua, sosok putih itu melambai pelan, tidak lagi menakutkan. Malam di Lawang Sewu akhirnya tenang. Kamu menemukan akhir yang sebenarnya."}
 };
 
 function render() {
   const r = R[st.room];
-  document.body.style.background = r.bg || '#050505';
+  const layers = r.img
+    ? 'linear-gradient(rgba(0,0,0,.55),rgba(0,0,0,.55)), url(' + r.img + ') center/cover no-repeat, ' + (r.bg || '#050505')
+    : (r.bg || '#050505');
+  document.body.style.background = layers;
+  document.body.style.backgroundAttachment = 'fixed';
   document.getElementById('inv').textContent = st.inv.length ? 'Barang: ' + st.inv.join(', ') : 'Barang: -';
   document.getElementById('note').textContent = st.note || '';
   document.getElementById('ghostbox').innerHTML = r.ghost ? '<img id="ghost" src="noni.jpg" alt="" onerror="this.outerHTML=\'<div id=ghost>👻</div>\'">' : '';
@@ -156,7 +184,7 @@ function render() {
 function addBtn(label, fn) {
   const b = document.createElement('button');
   b.textContent = label;
-  b.onclick = () => { st.note = fn() || ''; render(); window.scrollTo(0, 0); };
+  b.onclick = () => { const n = fn(); st.note = n || ''; render(); window.scrollTo(0, 0); };
   document.getElementById('ch').appendChild(b);
 }
 
