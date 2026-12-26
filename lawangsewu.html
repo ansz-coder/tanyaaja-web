@@ -21,6 +21,7 @@
   #txt{line-height:1.7;font-size:17px;margin-bottom:20px;white-space:pre-line}
   #ghost{font-size:90px;text-align:center;filter:drop-shadow(0 0 20px #fff);animation:appear 1.5s ease-out}
   @keyframes appear{from{opacity:0;transform:scale(.3)}to{opacity:1;transform:scale(1)}}
+  img#ghost{display:block;max-width:85%;max-height:55vh;margin:0 auto 16px;border-radius:8px;filter:drop-shadow(0 0 25px #700)}
   .fade{animation:fade .9s}
   @keyframes fade{from{opacity:0}to{opacity:1}}
   .scare{animation:flash .7s}
@@ -137,7 +138,7 @@ function render() {
   document.body.style.background = r.bg || '#050505';
   document.getElementById('inv').textContent = st.inv.length ? 'Barang: ' + st.inv.join(', ') : 'Barang: -';
   document.getElementById('note').textContent = st.note || '';
-  document.getElementById('ghostbox').innerHTML = r.ghost ? '<div id="ghost">👻</div>' : '';
+ document.getElementById('ghostbox').innerHTML = r.ghost ? '<img id="ghost" src="noni.jpg" alt="" onerror="this.outerHTML=\'<div id=ghost>👻</div>\'">' : '';
   const t = document.getElementById('txt');
   const ch = document.getElementById('ch');
   ch.innerHTML = '';
