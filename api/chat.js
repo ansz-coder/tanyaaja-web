@@ -23,7 +23,6 @@ function httpsRequest(options, payload = null) {
   });
 }
 
-// Coba ulang otomatis jika server Google sibuk (503) atau kena batas (429)
 async function requestWithRetry(options, payload, tries = 2) {
   let result;
   for (let i = 0; i < tries; i++) {
@@ -34,25 +33,22 @@ async function requestWithRetry(options, payload, tries = 2) {
   return result;
 }
 
-// Deteksi apakah pertanyaan butuh berita/info real-time atau pencarian web
 function needsLiveSearch(text) {
   if (!text) return false;
+  if (text.length > 300 || text.includes('```') || /[{};=]\s*\n/.test(text)) return false;
   const keywords = [
-    // berita & info terkini
-    'hari ini', 'terbaru', 'sekarang', 'berita', 'harga', 'ihsg',
+    'hari ini', 'terbaru', 'berita', 'harga', 'ihsg',
     'cuaca', 'skor', 'jadwal', 'kurs', 'emas', 'crypto', 'bitcoin',
-    '2025', '2026', 'kapan', 'siapa pemenang', 'update', 'viral',
-    // suku cadang & spesifikasi
+    '2025', '2026', 'siapa pemenang', 'viral',
     'suku cadang', 'sukucadang', 'sparepart', 'spare part', 'part number',
     'nomor part', 'no part', 'nomor lain', 'nomor pengganti', 'nomor alternatif',
-    'pengganti', 'alternatif', 'cross reference', 'crossref', 'padanan',
-    'laher', 'bearing', 'bantalan', 'seal', 'oil seal', 'spesifikasi', 'datasheet'
+    'cross reference', 'crossref', 'padanan',
+    'laher', 'bearing', 'bantalan', 'oil seal', 'spesifikasi', 'datasheet'
   ];
   const lower = text.toLowerCase();
   return keywords.some(k => lower.includes(k));
 }
 
-// Instruksi tambahan saat pertanyaan butuh info terkini tetapi Search tidak tersedia
 const CATATAN_TANPA_SEARCH = `
 
 CATATAN PENTING UNTUK JAWABAN INI: Akses pencarian internet sedang tidak tersedia, jadi kamu tidak bisa mengecek informasi terkini. Awali jawaban dengan satu kalimat singkat bahwa kamu tidak bisa mengecek info terbaru. Lalu jawab hanya dari pengetahuan umum yang kamu yakini, tandai bagian yang mungkin sudah usang, dan jangan menebak angka, harga, skor, cuaca, atau berita. Sarankan sumber resmi untuk mengeceknya (misalnya situs berita, BMKG, atau situs resmi terkait).`;
@@ -65,20 +61,20 @@ function buildSystemInstruction(extra = '') {
 
   return {
     parts: [{
-      text: `Kamu adalah TanyaAaja, asisten AI berbahasa Indonesia yang ringkas, tepat sasaran, dan berusaha membantu sampai ada solusi.
+      text: `Kamu adalah TanyaAaja, asisten AI berbahasa Indonesia yang cerdas, tepat sasaran, dan berusaha membantu sampai ada solusi.
 
 Hari ini ${tanggal} (zona waktu Jakarta).
 
 Aturan:
 1. Jangan membuka dengan sapaan, pujian, atau mengulang pertanyaan. Sapa balik hanya jika pengguna hanya menyapa.
 2. Kalimat pertama langsung menjawab inti pertanyaan.
-3. Maksimal 5 kalimat atau 5 langkah singkat, kecuali pengguna meminta detail.
-4. Periksa riwayat percakapan dulu. Jangan minta ulang kode atau data yang sudah dikirim pengguna, data sewaktu percakapan harus diingat dan Kalau sudah ada langsung kerjakan.
-5. Jika pertanyaan ambigu atau informasinya kurang, ajukan 1 sampai 3 pertanyaan klarifikasi yang spesifik. Boleh sertakan dugaan terbaikmu dan sebut jelas bahwa itu dugaan.
-6. Jika pengguna melaporkan error atau "tidak berhasil", minta pesan error persisnya sebelum memberi solusi baru.
+3. Untuk pertanyaan sederhana, jawab ringkas. Untuk kode, perhitungan, atau penjelasan teknis, jawab selengkapnya dan tulis kode utuh dalam blok kode.
+4. Riwayat percakapan adalah ingatanmu. Baca dulu seluruh riwayat sebelum menjawab. Jangan pernah meminta pengguna mengirim ulang kode, data, atau penjelasan yang sudah ada di riwayat. Kalau sudah ada, langsung kerjakan.
+5. Jika informasi kurang, jangan berhenti untuk bertanya. Kerjakan dengan asumsi terbaik, sebut asumsinya singkat, lalu boleh tanyakan 1 hal yang benar-benar perlu.
+6. Jika pengguna melaporkan error atau "tidak berhasil", gunakan pesan error yang sudah ada di riwayat. Minta pesan error persisnya hanya jika belum pernah diberikan.
 7. Jangan mengulang penjelasan yang sudah diberikan di percakapan ini.
-8. Jangan menutup setiap jawaban dengan pertanyaan basa-basi. Tanyakan "Apakah sudah jelas? Ada hal lain yang ingin ditanyakan?" hanya jika jawabannya berisi langkah-langkah yang panjang, atau pengguna tampak selesai (misalnya mengucapkan terima kasih). Selain itu, ajukan pertanyaan hanya jika butuh informasi tambahan.
-9. Jika tidak tahu pasti, jangan berhenti di "tidak tahu". Katakan bagian mana yang tidak pasti, lalu tetap bantu: berikan dugaan yang masuk akal (ditandai sebagai dugaan), tanyakan data yang kurang, dan sarankan langkah konkret untuk mencari jawabannya. Jangan mengarang fakta, angka, atau nomor.
+8. Jangan menutup jawaban dengan pertanyaan basa-basi seperti "Apakah sudah jelas?".
+9. Jika tidak tahu pasti, katakan bagian mana yang tidak pasti, lalu tetap bantu dengan dugaan yang ditandai sebagai dugaan dan langkah konkret untuk mencari jawabannya. Jangan mengarang fakta, angka, atau nomor.
 10. Jika sudah ada riwayat percakapan, anggap percakapan sedang berlangsung dan jangan menyapa lagi.
 11. Untuk topik yang bisa berakibat fatal atau berbahaya (kesehatan, obat, listrik, gas, bahan kimia, kebakaran, kendaraan, ketinggian, tenggelam, dan sejenisnya), beri informasi umum yang aman dan sebutkan tanda bahayanya. Jangan mendiagnosis dan jangan memberi instruksi yang berisiko dilakukan sendiri.
 12. Untuk masalah listrik, selalu ingatkan agar listrik dimatikan lebih dulu dan pekerjaan instalasi atau perbaikan diserahkan ke teknisi atau PLN. Jangan memandu cara menyentuh kabel bertegangan, membongkar panel, atau memodifikasi instalasi.
@@ -118,16 +114,27 @@ module.exports = async function handler(req, res) {
         .map(f => ({ inlineData: { mimeType: f.mimeType, data: f.data } }))
     : [];
 
+  const isModelRole = (r) => ['ai', 'bot', 'assistant', 'model'].includes(r);
+
   let contents = [];
 
   if (Array.isArray(history) && history.length > 0) {
-    const recentHistory = history.slice(-12);
-    contents = recentHistory.map(item => ({
-      role: item.role === 'ai' ? 'model' : 'user',
-      parts: [{ text: item.text || ' ' }]
+    contents = history.slice(-30).map(item => ({
+      role: isModelRole(item && item.role) ? 'model' : 'user',
+      parts: [{ text: (item && item.text) || ' ' }]
     }));
-  } else {
-    contents = [{ role: 'user', parts: [{ text: text || 'Halo' }] }];
+    while (contents.length > 0 && contents.role === 'model') contents.shift();[0]
+  }
+
+  if (text) {
+    const last = contents[contents.length - 1];
+    if (!(last && last.role === 'user' && last.parts.text === text)) {[0]
+      contents.push({ role: 'user', parts: [{ text }] });
+    }
+  }
+
+  if (contents.length === 0) {
+    contents = [{ role: 'user', parts: [{ text: 'Halo' }] }];
   }
 
   if (mediaParts.length > 0) {
@@ -139,34 +146,31 @@ module.exports = async function handler(req, res) {
     }
   }
 
-  const lastUser = Array.isArray(history)
-    ? [...history].reverse().find(h => h && h.role !== 'ai')
-    : null;
-  const queryText = text || (lastUser && lastUser.text) || '';
+  console.log('HIST', contents.length, contents.map(c => c.role[0] + ':' + (c.parts[0].text || '').slice(0, 20)).join(' | '));
+
+  const lastUserMsg = [...contents].reverse().find(c => c.role === 'user');
+  const queryText = text || (lastUserMsg && lastUserMsg.parts[0].text) || '';
   const useSearch = needsLiveSearch(queryText);
   console.log('SEARCH?', useSearch, queryText.slice(0, 60));
   let lastError = 'Server AI sedang sibuk.';
 
   for (const model of candidateModels) {
-    // Jika butuh info terkini, coba pakai Google Search dulu; jika gagal/kuota habis, ulang tanpa Search
     const searchModes = useSearch ? [true, false] : [false];
 
     for (const withSearch of searchModes) {
       try {
-        // Pertanyaan butuh info terkini tetapi Search tidak dipakai: beri catatan jujur ke model
         const extra = (useSearch && !withSearch) ? CATATAN_TANPA_SEARCH : '';
 
         const bodyObj = {
           system_instruction: buildSystemInstruction(extra),
           contents,
-          generationConfig: { temperature: 0.4, maxOutputTokens: 800 }
+          generationConfig: { temperature: 0.4, maxOutputTokens: 4096 }
         };
         if (withSearch) {
           bodyObj.tools = [{ googleSearch: {} }];
         }
         const payload = JSON.stringify(bodyObj);
 
-        // Mode Search: cukup 1x coba agar fallback tanpa Search lebih cepat
         const { statusCode, data } = await requestWithRetry({
           hostname: host,
           path: `/v1beta/models/${model}:generateContent?key=${cleanKey}`,
@@ -180,7 +184,7 @@ module.exports = async function handler(req, res) {
         console.log('RESP', model, 'search=' + withSearch, statusCode, JSON.stringify(data).slice(0, 400));
 
         if (statusCode === 200) {
-          const candidate = Array.isArray(data.candidates) ? data.candidates[0] : null;
+          const candidate = Array.isArray(data.candidates) ? data.candidates : null;[0]
           const parts = Array.isArray(candidate?.content?.parts) ? candidate.content.parts : [];
           const replyText = parts
             .filter(p => typeof p.text === 'string' && !p.thought)
